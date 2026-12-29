@@ -1,0 +1,165 @@
+import { settle, initSim, step } from "./engine";
+import { makeNode as n } from "./kinds";
+import { pct } from "@/lib/format";
+import type { Graph, Kind, Traffic } from "./types";
+
+export interface Goal {
+  maxError: number;
+  maxP99: number;
+  maxCost: number;
+  /** Re-run the test with each component of these kinds taken down in turn. */
+  survive?: Kind[];
+  /** Highest share of traffic the gateway may reject. */
+  maxThrottled?: number;
+}
+
+export interface Challenge {
+  id: string;
+  title: string;
+  level: "Warm-up" | "Core" | "Hard";
+  brief: string;
+  hint: string;
+  lesson: string;
+  traffic: Traffic;
+  /** Multiplies traffic for 8 seconds in every 24. */
+  spike?: number;
+  goal: Goal;
+  start: Graph;
+  solution: Graph;
+}
+
+export interface Check { label: string; actual: string; pass: boolean }
+export interface Verdict { pass: boolean; checks: Check[] }
+
+const C = 200;
+const R = 110;
+const edges = (s: string) => s.trim().split(/\s+/).map((p) => ({ from: p.split(">")[0], to: p.split(">")[1] }));
+const users = (y = R) => n("client", "users", 0, y);
+
+export const CHALLENGES: Challenge[] = [
+  {
+    id: "first-thousand", title: "Your first real traffic", level: "Warm-up", lesson: "scaling",
+    brief: "You launched on one server. A post about you just hit the front page and 3,000 requests a second are arriving. Keep the site up.",
+    hint: "One app server handles about 1,000 requests a second. The database is fine. Which box is orange?",
+    traffic: { rps: 3_000, read: 0.95, static: 0.2, retries: 0 },
+    goal: { maxError: 0.01, maxP99: 150, maxCost: 900 },
+    start: { nodes: [users(), n("service", "app", C, R), n("db", "db", 2 * C, R)], edges: edges("users>app app>db") },
+    solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 5 }), n("db", "db", 3 * C, R)], edges: edges("users>lb lb>app app>db") },
+  },
+  {
+    id: "hot-reads", title: "The database is melting", level: "Warm-up", lesson: "caching",
+    brief: "Traffic is 95% reads and the same few thousand rows are read again and again. The database can't keep up, and a bigger one breaks the budget.",
+    hint: "Reads that never reach the database cost it nothing.",
+    traffic: { rps: 14_000, read: 0.95, static: 0.1, retries: 0 },
+    goal: { maxError: 0.01, maxP99: 150, maxCost: 2_200 },
+    start: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 18 }), n("db", "db", 3 * C, R)], edges: edges("users>lb lb>app app>db") },
+    solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 18 }), n("cache", "cache", 3 * C, 0), n("db", "db", 3 * C, R)], edges: edges("users>lb lb>app app>cache app>db") },
+  },
+  {
+    id: "static-flood", title: "Launch day in every timezone", level: "Core", lesson: "cdn",
+    brief: "Your new landing page is mostly images and scripts, and 60,000 requests a second want them. Your app servers are busy handing out the same logo.",
+    hint: "Static files don't need your code at all. Serve them before they reach it.",
+    traffic: { rps: 60_000, read: 0.99, static: 0.9, retries: 0 },
+    goal: { maxError: 0.01, maxP99: 200, maxCost: 2_500 },
+    start: { nodes: [users(), n("lb", "lb", C, R, { instances: 2 }), n("service", "app", 2 * C, R, { instances: 14 }), n("db", "db", 3 * C, R, { size: 2 })], edges: edges("users>lb lb>app app>db") },
+    solution: { nodes: [users(), n("cdn", "cdn", C, R), n("lb", "lb", 2 * C, 0), n("blob", "files", 2 * C, 2 * R), n("service", "app", 3 * C, 0, { instances: 14 }), n("db", "db", 4 * C, 0, { size: 2 })], edges: edges("users>cdn cdn>lb cdn>files lb>app app>db") },
+  },
+  {
+    id: "no-spof", title: "Pull the plug", level: "Core", lesson: "replication",
+    brief: "We will take down every app server group and the primary database, one at a time. Users should barely notice.",
+    hint: "Two of everything that can die. A replica connected to the primary is promoted when the primary goes down.",
+    traffic: { rps: 2_000, read: 0.8, static: 0.1, retries: 1 },
+    goal: { maxError: 0.01, maxP99: 200, maxCost: 1_400, survive: ["service", "db"] },
+    start: { nodes: [users(), n("lb", "lb", C, R), n("service", "app-1", 2 * C, R, { instances: 3 }), n("db", "primary", 3 * C, R)], edges: edges("users>lb lb>app-1 app-1>primary") },
+    solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app-1", 2 * C, 0, { instances: 3 }), n("service", "app-2", 2 * C, 2 * R, { instances: 3 }), n("db", "primary", 3 * C, 0), n("replica", "standby", 3 * C, 2 * R)], edges: edges("users>lb lb>app-1 lb>app-2 app-1>primary app-2>primary app-1>standby app-2>standby primary>standby") },
+  },
+  {
+    id: "write-spikes", title: "Flash sale", level: "Core", lesson: "queues",
+    brief: "Orders arrive in bursts: fourteen times normal traffic for eight seconds, then quiet. Sizing the database for the peak would cost more than you make.",
+    hint: "The average is affordable. Something needs to hold the burst until the workers catch up.",
+    traffic: { rps: 420, read: 0.3, static: 0, retries: 0 }, spike: 14,
+    goal: { maxError: 0.01, maxP99: 150, maxCost: 1_500 },
+    start: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 7 }), n("db", "db", 3 * C, R)], edges: edges("users>lb lb>app app>db") },
+    solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 7 }), n("queue", "orders", 3 * C, 0), n("worker", "workers", 4 * C, 0, { instances: 4 }), n("cache", "cache", 3 * C, 2 * R), n("db", "db", 4 * C, R)], edges: edges("users>lb lb>app app>orders app>cache app>db orders>workers workers>db") },
+  },
+  {
+    id: "retry-storm", title: "The retry storm", level: "Hard", lesson: "resilience",
+    brief: "Clients retry three times on failure, so every error makes the overload worse. You can't afford to serve everyone. Serve most of them well.",
+    hint: "A fast, honest \"not now\" is cheaper than a slow failure. Set the limit just below what the back end can take.",
+    traffic: { rps: 9_000, read: 0.7, static: 0, retries: 3 },
+    goal: { maxError: 0.01, maxP99: 200, maxCost: 1_600, maxThrottled: 0.35 },
+    start: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 8 }), n("db", "db", 3 * C, R, { size: 2 })], edges: edges("users>lb lb>app app>db") },
+    solution: { nodes: [users(), n("gateway", "gateway", C, R, { limit: 6_000 }), n("service", "app", 2 * C, R, { instances: 7 }), n("db", "db", 3 * C, R, { size: 2 }), n("cache", "cache", 3 * C, 0)], edges: edges("users>gateway gateway>app app>db app>cache") },
+  },
+  {
+    id: "write-wall", title: "The write wall", level: "Hard", lesson: "sharding",
+    brief: "Sensors send 12,000 writes a second, all day. A cache can't help and a queue only delays the problem. The largest database you can buy is already in place.",
+    hint: "Replicas copy every write. Only splitting the data splits the writes.",
+    traffic: { rps: 15_000, read: 0.2, static: 0, retries: 0 },
+    goal: { maxError: 0.01, maxP99: 150, maxCost: 6_500 },
+    start: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 20 }), n("db", "db", 3 * C, R, { size: 4 })], edges: edges("users>lb lb>app app>db") },
+    solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 20 }), n("db", "shard-a", 3 * C, 0, { size: 4 }), n("db", "shard-b", 3 * C, R, { size: 4 }), n("db", "shard-c", 3 * C, 2 * R, { size: 4 })], edges: edges("users>lb lb>app app>shard-a app>shard-b app>shard-c") },
+  },
+  {
+    id: "the-big-one", title: "The big one", level: "Hard", lesson: "putting-it-together",
+    brief: "100,000 requests a second, a mix of everything, under a tight budget. The cache cluster will fail halfway through and you must stay up.",
+    hint: "Put static files on a CDN first and see how small the problem gets. Then make sure losing one cache is only half a loss.",
+    traffic: { rps: 100_000, read: 0.98, static: 0.8, retries: 1 },
+    goal: { maxError: 0.01, maxP99: 250, maxCost: 6_500, survive: ["cache", "service"] },
+    start: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 10 }), n("db", "db", 3 * C, R)], edges: edges("users>lb lb>app app>db") },
+    solution: {
+      nodes: [users(), n("cdn", "cdn", C, R), n("blob", "files", 2 * C, 2 * R), n("lb", "lb", 2 * C, R),
+        n("service", "app-1", 3 * C, 0, { instances: 24 }), n("service", "app-2", 3 * C, 2 * R, { instances: 24 }),
+        n("cache", "cache-1", 4 * C, 0), n("cache", "cache-2", 4 * C, R),
+        n("db", "db", 4 * C, 2 * R, { size: 4 })],
+      edges: edges("users>cdn cdn>lb cdn>files lb>app-1 lb>app-2 app-1>cache-1 app-1>cache-2 app-2>cache-1 app-2>cache-2 app-1>db app-2>db"),
+    },
+  },
+];
+
+export const spikeAt = (t: number, factor = 1) => (t % 24 >= 8 && t % 24 < 16 ? factor : 1);
+
+export function grade(g: Graph, c: Challenge): Verdict {
+  const dt = 0.1;
+  let worstError = 0;
+  let worstP99 = 0;
+  let worstThrottle = 0;
+  let cost = 0;
+  let s = initSim(g);
+  for (let i = 0; i < 800; i++) {
+    s = step(g, { ...c.traffic, rps: c.traffic.rps * spikeAt(s.t, c.spike) }, s, dt);
+    if (s.t < 8) continue; // let queues and autoscaling settle
+    worstError = Math.max(worstError, s.metrics.errorRate);
+    worstP99 = Math.max(worstP99, s.metrics.p99);
+    worstThrottle = Math.max(worstThrottle, s.metrics.throttled);
+    cost = Math.max(cost, s.metrics.cost);
+  }
+  const { goal } = c;
+  const checks: Check[] = [
+    { label: `Errors under ${pct(goal.maxError)}`, actual: pct(worstError), pass: worstError <= goal.maxError },
+    { label: `Slowest 1% under ${goal.maxP99} ms`, actual: worstP99 ? `${Math.round(worstP99)} ms` : "no traffic served", pass: worstP99 > 0 && worstP99 <= goal.maxP99 },
+    { label: `Cost up to $${goal.maxCost.toLocaleString("en-US")} a month`, actual: `$${Math.round(cost).toLocaleString("en-US")}`, pass: cost <= goal.maxCost },
+  ];
+  // A gateway that rejects everyone would otherwise pass every other check.
+  const maxThrottled = goal.maxThrottled ?? 0.01;
+  if (goal.maxThrottled !== undefined || worstThrottle > maxThrottled)
+    checks.push({ label: `Rejected requests under ${pct(maxThrottled)}`, actual: pct(worstThrottle), pass: worstThrottle <= maxThrottled });
+  // Losing work after accepting it isn't success: queues must keep up on average.
+  const behind = g.nodes.filter((x) => x.kind === "queue" && s.nodes[x.id].queue > c.traffic.rps * 10);
+  if (behind.length) checks.push({ label: "Queues drain between bursts", actual: "backlog keeps growing", pass: false });
+
+  for (const kind of goal.survive ?? []) {
+    const victims = g.nodes.filter((x) => x.kind === kind);
+    if (!victims.length) {
+      checks.push({ label: `Survives losing any ${kind === "db" ? "database" : kind}`, actual: "none in the design", pass: false });
+      continue;
+    }
+    const failed = victims.find((v) => {
+      const hurt: Graph = { ...g, nodes: g.nodes.map((x) => (x.id === v.id ? { ...x, dead: true } : x)) };
+      return settle(hurt, c.traffic, 20).metrics.errorRate > goal.maxError;
+    });
+    const name = kind === "db" ? "database" : kind === "service" ? "app server group" : kind;
+    checks.push({ label: `Survives losing any ${name}`, actual: failed ? `fails without ${failed.label ?? failed.id}` : "yes", pass: !failed });
+  }
+  return { pass: checks.every((k) => k.pass), checks };
+}

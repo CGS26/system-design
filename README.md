@@ -1,1 +1,58 @@
-# system-design
+# Loadbearing
+
+Learn system design by breaking systems. A free Next.js site with lessons, a live architecture playground, labs, case studies, a cheat sheet, a capacity estimator and interview practice. There is no backend and no account: progress is kept in the visitor's browser.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+| Command | Does |
+| --- | --- |
+| `npm test` | Tests the simulator, lab algorithms, estimator and share links |
+| `npm run typecheck` | Generates route types, then runs TypeScript |
+| `npm run lint` | ESLint |
+| `npm run build` | Builds every page as static HTML |
+
+When deploying anywhere other than Vercel, set `NEXT_PUBLIC_SITE_URL` so the sitemap and social images use the right address.
+
+## Where things are
+
+| Path | Contents |
+| --- | --- |
+| `content/lessons`, `content/cases` | Lesson and case study text, in Markdown |
+| `src/lib/curriculum.ts` | Tracks and the order of lessons |
+| `src/lib/sim/engine.ts` | The simulator, a pure function called ten times a second |
+| `src/lib/sim/kinds.ts` | Capacity, latency and price of each component, and what may connect to what |
+| `src/lib/sim/presets.ts` | The architectures shown in lessons and case studies |
+| `src/lib/sim/challenges.ts` | Playground challenges and their grading |
+| `src/lib/sim/diagnose.ts` | Turns simulator state into plain-language advice |
+| `src/lib/algos.ts` | Algorithms behind the labs |
+
+## Writing content
+
+Lessons are ordinary Markdown plus three special code blocks. A wrong name or a quiz without exactly one right answer fails the build.
+
+````markdown
+```sim cache-aside
+Optional caption
+```
+
+```lab quorum
+```
+
+```quiz
+Q: The question?
+- A wrong answer
+* The right answer
+> Why it's right.
+```
+````
+
+To add a lesson, create the file and add its name to `curriculum.ts`. To add a challenge, include a `start` that fails and a `solution` that passes. The tests check both.
+
+## What the simulator is
+
+Traffic is modelled as a flow, not as individual requests. Queueing delay uses a standard approximation for multi-server queues. Capacities and prices are rounded, illustrative figures chosen so that lessons are clear. Don't use them to size a real system.
