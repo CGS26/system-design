@@ -131,6 +131,26 @@
   .tbl th { text-align: left; font-weight: 600; padding: 8px 14px 8px 0; border-bottom: 2px solid var(--ink); vertical-align: bottom; }
   .tbl td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; min-width: 90px; }
 
+  /* Cheat sheet: a table on a wide screen, a stack of short entries on a phone. */
+  .sheet { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+  .sheet th, .sheet td { text-align: left; vertical-align: top; padding: 11px 20px 11px 0; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
+  .sheet tbody th { font-weight: 600; }
+  .sheet thead th { padding-block: 0 8px; font-weight: 400; font-size: 14px; color: var(--mute); }
+  .sheet tbody tr:hover { background: var(--panel); }
+  .sheet .act { width: 44px; padding: 0; }
+  .sheet mark { background: var(--ink); color: var(--bg); border-radius: 2px; }
+  .covered { border-radius: 4px; background: var(--sunk); color: transparent; user-select: none; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  @media (width < 48rem) {
+    .sheet, .sheet tbody { display: block; }
+    .sheet thead { display: none; }
+    .sheet tbody tr { display: block; position: relative; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .sheet tbody th, .sheet tbody td { display: block; padding: 0; border: 0; }
+    .sheet tbody th { padding-right: 52px; font-size: 17px; }
+    .sheet tbody td[data-head] { margin-top: 5px; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 12px; }
+    .sheet tbody td[data-head]::before { content: attr(data-head); color: var(--mute); font-size: 14px; }
+    .sheet .act { position: absolute; top: 4px; right: 0; }
+  }
+
   /* Traffic on a wire: dash speed is set per edge from its request rate. */
   .wire { stroke-dasharray: 2 10; stroke-linecap: round; animation: wire linear infinite; }
   .hatch { background-image: repeating-linear-gradient(135deg, color-mix(in oklab, var(--fail) 30%, transparent) 0 5px, transparent 5px 10px); }
@@ -142,6 +162,9 @@
 }
 @media print {
   .no-print { display: none !important; }
-  :root { --bg: #fff; --panel: #fff; --raised: #fff; --ink: #000; --mute: #333; --line: #bbb; }
-  .print-cols { columns: 2; }
+  :root, :root[data-theme="dark"] { color-scheme: light; --bg: #fff; --panel: #fff; --raised: #fff; --sunk: #eee; --ink: #000; --mute: #444; --line: #bbb; --load: #ff4f00; --fail: #c8102e; --good: #0b6e4f; }
+  .sheet { font-size: 11.500px; line-height: 1.35; }
+  .sheet th, .sheet td { padding-block: 4px; }
+  .sheet tr, .keep { break-inside: avoid; }
+  h2 { break-after: avoid; }
 }

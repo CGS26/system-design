@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 
-/** Contents of the current page, marking the section being read. */
-export function Toc({ items }: { items: { id: string; title: string }[] }) {
+/** The id of the section being read. Pass the ids as one string, separated by spaces, so the listener is only set up once. */
+export function useSectionAt(ids: string) {
   const [at, setAt] = useState("");
   useEffect(() => {
-    const heads = items.map((i) => document.getElementById(i.id)).filter((h) => h !== null);
+    const heads = ids.split(" ").map((i) => document.getElementById(i)).filter((h) => h !== null);
     let frame = 0;
     const read = () => {
       frame = 0;
@@ -17,7 +17,13 @@ export function Toc({ items }: { items: { id: string; title: string }[] }) {
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
-  }, [items]);
+  }, [ids]);
+  return at;
+}
+
+/** Contents of the current page, marking the section being read. */
+export function Toc({ items }: { items: { id: string; title: string }[] }) {
+  const at = useSectionAt(items.map((i) => i.id).join(" "));
   return (
     <ul>
       {items.map((i) => (

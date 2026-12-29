@@ -1,29 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-
-export interface SearchItem { title: string; href: string; group: string; text: string }
-
-function score(item: SearchItem, words: string[]) {
-  const title = item.title.toLowerCase();
-  const text = item.text.toLowerCase();
-  let s = 0;
-  for (const w of words) {
-    if (title.startsWith(w)) s += 12;
-    else if (title.includes(` ${w}`)) s += 8;
-    else if (title.includes(w)) s += 5;
-    else if (text.includes(w)) s += 1;
-    else return 0;
-  }
-  return s;
-}
-
-/** Kept for the visit, so only the first search waits for the download. */
-let index: Promise<SearchItem[]> | undefined;
-const loadIndex = () => (index ??= fetch("/search.json").then((r) => {
-  if (!r.ok) throw new Error(`Search index: ${r.status}`);
-  return r.json() as Promise<SearchItem[]>;
-}).catch((e) => { index = undefined; throw e; }));
+import { loadIndex, rank, wordsOf, type SearchItem } from "@/lib/site-search";
 
 export function Palette({ onClose }: { onClose: () => void }) {
   const [items, setItems] = useState<SearchItem[]>([]);
@@ -41,9 +19,9 @@ export function Palette({ onClose }: { onClose: () => void }) {
   }, []);
 
   const found = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = wordsOf(q);
     if (!words.length) return items.filter((i) => i.group === "Go to");
-    return items.map((i) => ({ i, s: score(i, words) })).filter((x) => x.s).sort((a, b) => b.s - a.s).slice(0, 12).map((x) => x.i);
+    return rank(items, words, 12);
   }, [q, items]);
 
   const move = (d: number) => {

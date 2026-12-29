@@ -8,9 +8,10 @@ import matter from "gray-matter";
 import { CASE_ORDER, LESSON_ORDER, LEVELS, TRACKS, type Level } from "./curriculum";
 import { LABS } from "./labs";
 import { SHEETS } from "./cheats";
+import { SUMS } from "./sums";
 import { GLOSSARY } from "./glossary";
 import { CHALLENGES } from "./sim/challenges";
-import type { SearchItem } from "@/components/palette";
+import type { SearchItem } from "./site-search";
 
 export interface Doc { slug: string; title: string; summary: string; body: string; minutes: number; headings: string[]; sims: number }
 export interface Case extends Doc { ask: string; level: Level; kind: string; focus: string }
@@ -58,6 +59,7 @@ export function searchItems(): SearchItem[] {
     ...PATHS.map((p) => ({ title: p.title, href: `/paths/${p.slug}`, group: "Path", text: `${p.who} ${p.result} plan roadmap` })),
     ...INTERVIEWS.map((i) => ({ title: `Mock interview: ${i.title}`, href: `/interview/${i.slug}`, group: "Practice", text: i.prompt })),
     ...CHALLENGES.map((c) => ({ title: `Challenge: ${c.title}`, href: `/playground?challenge=${c.id}`, group: "Playground", text: c.brief })),
+    { title: "Working sums", href: "/cheatsheet#sums", group: "Cheat sheet", text: SUMS.map((s) => s.title).join(" ") + " formula calculator" },
     ...SHEETS.map((s) => ({ title: s.title, href: `/cheatsheet#${s.id}`, group: "Cheat sheet", text: s.rows.flat().join(" ") })),
   ];
 }
