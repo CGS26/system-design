@@ -3,13 +3,14 @@ import { Hero } from "@/components/hero";
 import { LatencyBars } from "@/components/latency-bars";
 import { allCases, allLessons, slugify } from "@/lib/content";
 import { LEVELS, TRACKS } from "@/lib/curriculum";
+import { PATHS } from "@/lib/paths";
 import { LABS } from "@/lib/labs";
 import { CHALLENGES } from "@/lib/sim/challenges";
 
 const WAYS = [
-  { who: "I’m new to this", what: "Start with everyday products, such as a blog and a to-do app. New words are explained as they come up.", go: "Design your first system", href: "/cases/blog" },
-  { who: "I have an interview", what: "Learn the method, work through the classic questions, then answer one against the clock.", go: "Open the interview timer", href: "/practice#interview" },
-  { who: "I build things already", what: "Skip the reading. Fix 17 broken architectures, each with a budget and a pass mark.", go: "Take a hard challenge", href: "/playground?challenge=retry-storm" },
+  { who: "I’m new to this", what: "Four weeks from what happens when a page loads to your first complete design. New words are explained as they come up.", go: "See the beginner’s path", href: "/paths/new" },
+  { who: "I have an interview", what: "A plan for two weeks or two days, with timed interviews that score your design out of 100.", go: "Plan for my interview", href: "/paths/interview" },
+  { who: "I build things already", what: "Skip the basics. Learn why systems fail, then fix broken ones with a budget and a pass mark.", go: "Go deeper", href: "/paths/senior" },
 ];
 
 export default function Home() {
@@ -36,6 +37,7 @@ export default function Home() {
             </Link>
           ))}
         </div>
+        <p className="mt-6 text-lg"><Link href="/paths" className="link">See all {PATHS.length} paths</Link></p>
       </section>
 
       <section className="wrap py-16 sm:py-24">

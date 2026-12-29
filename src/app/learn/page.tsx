@@ -3,6 +3,8 @@ import Link from "next/link";
 import { PageHead } from "@/components/page-head";
 import { Continue, DoneMark, TrackCount } from "@/components/progress";
 import { allLessons, getLesson, slugify } from "@/lib/content";
+import { PathNudge } from "@/components/path-steps";
+import { PATHS } from "@/lib/paths";
 import { TRACKS } from "@/lib/curriculum";
 
 export const metadata: Metadata = { title: "Learn system design", description: "A complete, free course from first principles to multi-region systems, with live simulations in the lessons." };
@@ -14,6 +16,7 @@ export default function Page() {
     <main id="main" className="wrap pb-20">
       <PageHead title="Learn system design"><p>{lessons.length} lessons from first principles to running systems worldwide, about {hours} hours in all. Read them in order or jump to what you need. Unsure of a word? It’s in the <Link href="/glossary" className="link text-ink">glossary</Link>.</p></PageHead>
       <Continue lessons={lessons.map(({ slug, title }) => ({ slug, title }))} />
+      <PathNudge paths={PATHS.map((p) => ({ slug: p.slug, title: p.title, hrefs: [...new Set(p.stages.flatMap((s) => s.steps))] }))} />
       <nav aria-label="Tracks" className="mt-10 grid gap-x-12 sm:grid-cols-2 lg:grid-cols-3">{TRACKS.map((t) => <a key={t.title} href={`#${slugify(t.title)}`} className="flex min-h-12 items-center justify-between gap-3 border-b border-line hover:border-ink"><span className="font-medium">{t.title}</span><span className="shrink-0 text-sm text-mute">{t.level}</span></a>)}</nav>
       <div className="mt-16 space-y-16">
         {TRACKS.map((t) => (

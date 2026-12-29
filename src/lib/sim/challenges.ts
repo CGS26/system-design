@@ -12,6 +12,8 @@ export interface Goal {
   maxCost: number;
   /** Re-run the test with each component of these kinds taken down in turn. */
   survive?: Kind[];
+  /** Accept other sound choices: a key-value store with spare copies for a database, or no cache at all. */
+  open?: boolean;
   /** Also take down each region in turn. */
   regions?: boolean;
   /** Highest share of traffic the gateway may reject. */
@@ -145,6 +147,9 @@ export function missingPart(g: Graph, c: Challenge): string | null {
 
 export const spikeAt = (t: number, factor = 1) => (t % 24 >= 8 && t % 24 < 16 ? factor : 1);
 
+/** Failures switched on while experimenting are not part of the design. */
+export const repaired = (g: Graph, given: string[] = []): Graph => ({ ...g, nodes: g.nodes.map((x) => ({ ...x, dead: false, slow: given.includes(x.id) ? x.slow : undefined })) });
+
 export function grade(design: Graph, c: Challenge): Verdict {
   const g = standard(design);
   const dt = 0.1;
@@ -184,6 +189,11 @@ export function grade(design: Graph, c: Challenge): Verdict {
 
   for (const kind of goal.survive ?? []) {
     const victims = g.nodes.filter((x) => x.kind === kind);
+    const spare = kind === "cache" || (kind === "db" && g.nodes.some((x) => x.kind === "nosql" && x.instances >= 3));
+    if (!victims.length && goal.open && spare) {
+      checks.push({ label: `Survives losing any ${kind === "db" ? "database machine" : kind}`, actual: kind === "db" ? "data is on several nodes" : "none to lose", pass: true });
+      continue;
+    }
     if (!victims.length) {
       checks.push({ label: `Survives losing any ${kind === "db" ? "database" : kind}`, actual: "none in the design", pass: false });
       continue;

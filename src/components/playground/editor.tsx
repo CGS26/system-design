@@ -1,11 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { Canvas, type Selection } from "./canvas";
 import { Inspector, Slider } from "./inspector";
 import { Library } from "./library";
 import { Pop } from "./pop";
+import { Save } from "./save";
+import { Share } from "./share";
+import { NO_DESIGNS, updateSaved, type Saved } from "@/lib/saved";
 import { Settings } from "./settings";
 import { Stress } from "./stress";
 import { Spark } from "./spark";
@@ -14,8 +17,11 @@ import { useSim } from "@/lib/use-sim";
 import { EMPTY, useStored } from "@/lib/store";
 import { diagnose } from "@/lib/sim/diagnose";
 import { clean, decode, encode, type Design } from "@/lib/sim/codec";
-import { CHALLENGES, fixedIds, grade, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
+import { CHALLENGES, fixedIds, grade, repaired, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
 import { GROUPS, KINDS, PALETTE, edgeProblem, makeNode } from "@/lib/sim/kinds";
+import { asChallenge, getInterview } from "@/lib/interviews";
+import { NO_SESSION, type Session } from "../interview/session";
+import { Clock } from "../interview/clock";
 import { PRESETS, isPreset } from "@/lib/sim/presets";
 import { CONCEPTS } from "@/lib/sim/concepts";
 import { PATTERNS, shapeOf } from "@/lib/sim/patterns";
@@ -42,9 +48,15 @@ function reduce(h: Hist, a: Act): Hist {
 /** Remounts when the URL asks for a different design, so state never leaks between them. */
 export default function Editor() {
   const q = useSearchParams();
-  const challenge = CHALLENGES.find((c) => c.id === q.get("challenge"));
+  const interview = getInterview(q.get("interview"));
+  const challenge = interview ? asChallenge(interview) : CHALLENGES.find((c) => c.id === q.get("challenge"));
   const preset = q.get("preset") ?? "";
-  return <Bench key={challenge?.id ?? preset} challenge={challenge} preset={preset} />;
+  const design = challenge ? "" : q.get("design") ?? "";
+  // Saving gives the open design an address. Keep its key then, so undo and the clock survive.
+  const [adopted, setAdopted] = useState({ id: "", key: "" });
+  const key = design && adopted.id === design ? adopted.key : challenge?.id ?? (design ? `design:${design}` : preset);
+  const adopt = (id: string) => { setAdopted({ id, key }); window.history.replaceState(null, "", `/playground?design=${id}`); };
+  return <Bench key={key} challenge={challenge} preset={preset} interview={interview?.slug} design={design} onAdopt={adopt} />;
 }
 
 const anyOf = <T,>(xs: T[]): T | undefined => xs[Math.floor(Math.random() * xs.length)];
@@ -52,8 +64,20 @@ const anyOf = <T,>(xs: T[]): T | undefined => xs[Math.floor(Math.random() * xs.l
 /** Turns a left-to-right layout into a top-to-bottom one, which suits a phone. */
 const turn = (g: Graph): Graph => ({ ...g, nodes: g.nodes.map((n) => ({ ...n, x: Math.round((n.y * 160) / 110), y: Math.round((n.x * 110) / 200) })) });
 
-function initial(challenge: Challenge | undefined, preset: string): Design {
+function initial(challenge: Challenge | undefined, preset: string, interview?: string, design?: string): Design {
+  if (interview && challenge) {
+    try {
+      const mine = clean({ graph: JSON.parse(localStorage.getItem(`loadbearing:interview:${interview}`) ?? "null")?.graph });
+      if (mine) return { graph: mine.graph, traffic: challenge.traffic };
+    } catch { /* start afresh */ }
+  }
   if (challenge) return { graph: challenge.start, traffic: challenge.traffic };
+  if (design) {
+    try {
+      const mine = clean((JSON.parse(localStorage.getItem("loadbearing:designs") ?? "[]") as Saved[]).find((d) => d.id === design));
+      if (mine) return mine;
+    } catch { /* fall through to the draft */ }
+  }
   const shared = window.location.hash.startsWith("#d=") ? decode(window.location.hash.slice(3)) : null;
   if (shared) return shared;
   if (isPreset(preset)) return PRESETS[preset];
@@ -64,10 +88,12 @@ function initial(challenge: Challenge | undefined, preset: string): Design {
   return START;
 }
 
-function Bench({ challenge, preset }: { challenge?: Challenge; preset: string }) {
+function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: Challenge; preset: string; interview?: string; design: string; onAdopt: (id: string) => void }) {
+  const router = useRouter();
+  const [session, setSession] = useStored<Session | null>(`interview:${interview ?? "none"}`, NO_SESSION);
   const [tall] = useState(() => window.innerWidth < 640);
   const [first] = useState(() => {
-    const d = initial(challenge, preset);
+    const d = initial(challenge, preset, interview, design);
     const xs = d.graph.nodes.map((n) => n.x);
     // Saved phone designs are already tall, so only turn wide ones.
     return tall && Math.max(...xs) - Math.min(...xs) > 340 ? { ...d, graph: turn(d.graph) } : d;
@@ -85,8 +111,12 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
   const [note, setNote] = useState("");
   const [result, setResult] = useState<{ verdict: Verdict; graph: Graph } | null>(null);
   const [hint, setHint] = useState(false);
+  const [designs, setDesigns] = useStored("designs", NO_DESIGNS);
+  const mine = designs.find((d) => d.id === design);
   const [solved, setSolved] = useStored<string[]>("solved", EMPTY);
 
+  const untouched = !hist.past.length && !hist.future.length && traffic === first.traffic;
+  const savedId = mine?.id;
   const wave = shapeOf(traffic);
   const { peak, every } = wave;
   const shape = useCallback((t: number) => {
@@ -109,10 +139,21 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
     return () => clearTimeout(id);
   }, [note]);
   useEffect(() => {
-    if (challenge) return;
-    const id = setTimeout(() => { try { localStorage.setItem("loadbearing:design", JSON.stringify({ graph, traffic })); } catch { /* storage blocked */ } }, 400);
+    // Only looking at an example shouldn't replace work in progress.
+    if (challenge || untouched) return;
+    const keep = () => {
+      if (savedId) setDesigns((l) => updateSaved(l, savedId, { graph, traffic }));
+      else try { localStorage.setItem("loadbearing:design", JSON.stringify({ graph, traffic })); } catch { /* storage blocked */ }
+    };
+    const id = setTimeout(keep, 400);
+    window.addEventListener("pagehide", keep);
+    return () => { clearTimeout(id); window.removeEventListener("pagehide", keep); };
+  }, [graph, traffic, challenge, untouched, savedId, setDesigns]);
+  useEffect(() => {
+    if (!interview || !graph.edges.length) return;
+    const id = setTimeout(() => setSession((s) => s && !s.result ? { ...s, graph } : s), 300);
     return () => clearTimeout(id);
-  }, [graph, traffic, challenge]);
+  }, [graph, interview, setSession]);
 
   const commit = useCallback((g: Graph) => dispatch({ type: "commit", graph: g }), []);
   const patch = (id: string, p: Partial<SimNode>) => commit({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, ...p } : n)) });
@@ -196,14 +237,12 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
 
   const share = async () => {
     const url = `${location.origin}/playground#d=${encode({ graph, traffic })}`;
-    try { await navigator.clipboard.writeText(url); setNote("Link copied. It contains the whole design."); }
-    catch { window.location.hash = `d=${encode({ graph, traffic })}`; setNote("Copy the link from the address bar."); }
+    try { await navigator.clipboard.writeText(url); return "Link copied. It contains the whole design."; }
+    catch { window.location.hash = `d=${encode({ graph, traffic })}`; return "Copy the link from the address bar."; }
   };
   const check = () => {
     if (!challenge) return;
-    // Failures you switched on while experimenting don't count against the design.
-    const alive = { ...graph, nodes: graph.nodes.map((n) => ({ ...n, dead: false, slow: given.includes(n.id) ? n.slow : undefined })) };
-    const verdict = grade(alive, challenge);
+    const verdict = grade(repaired(graph, given), challenge);
     setResult({ verdict, graph });
     if (verdict.pass && !solved.includes(challenge.id)) setSolved((s) => [...s, challenge.id]);
   };
@@ -232,10 +271,11 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
   ];
   const broken = parts.some((n) => n.dead || ((n.slow ?? 1) > 1 && !given.includes(n.id)));
   const repair = () => {
-    commit({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, dead: false, slow: given.includes(n.id) ? n.slow : undefined })) });
+    commit(repaired(graph, given));
     setNote("Everything is back to normal.");
   };
 
+  const title = mine?.name ?? challenge?.title ?? (isPreset(preset) ? PRESETS[preset].title : "");
   const node = selection?.type === "node" ? graph.nodes.find((n) => n.id === selection.id) : undefined;
   const findings = diagnose(graph, live, sim);
   const at = challenge ? CHALLENGES.indexOf(challenge) : -1;
@@ -266,12 +306,14 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
           onMove={(id, x, y) => dispatch({ type: "live", graph: { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)) } })}
           onConnect={connect} />
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-          <Library solved={solved} />
+          {!interview && <Library solved={solved} current={savedId} />}
+          {!interview && <Save design={{ graph, traffic }} saved={Boolean(mine)} name={title} onSaved={(id) => { if (challenge) setNote("Saved. Find it in Open a design, under Yours."); else { onAdopt(id); setNote("Saved. Changes are kept as you work."); } }} />}
           <button className="btn btn-soft btn-sm" onClick={() => dispatch({ type: "undo" })} disabled={!hist.past.length}>Undo</button>
           <button className="btn btn-soft btn-sm" onClick={() => dispatch({ type: "redo" })} disabled={!hist.future.length}>Redo</button>
           <button className="btn btn-soft btn-sm" onClick={() => { commit({ ...graph, nodes: graph.nodes.filter((n) => n.kind === "client" || given.includes(n.id)), edges: [] }); setSelection(null); setFit((f) => f + 1); }}>Clear</button>
           <button className="btn btn-soft btn-sm" onClick={() => { commit(tidy(graph, tall)); setFit((f) => f + 1); }}>Tidy</button>
-          <button className="btn btn-soft btn-sm" onClick={share}>Copy link</button>
+          <Share graph={graph} sim={sim} name={title} onLink={share} />
+          {mine && <p className="w-full truncate text-sm"><span className="font-semibold">{mine.name}</span><span className="text-mute">, saved as you work</span></p>}
         </div>
         <p role="status" className={`absolute bottom-4 left-3 max-w-[60%] rounded-lg bg-inv px-3 py-2 text-sm text-inv-ink ${note ? "" : "invisible"}`}>{note}</p>
       </section>
@@ -279,7 +321,7 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
       <aside className="order-4 bg-panel p-5 lg:order-none lg:overflow-y-auto" aria-label="Details">
         {node ? (
           <>
-            <button className="link mb-4 min-h-8 text-sm" onClick={() => setSelection(null)}>Back to {challenge ? "the challenge" : tab === "stress" ? "the stress test" : tab === "settings" ? "settings" : "the diagnosis"}</button>
+            <button className="link mb-4 min-h-8 text-sm" onClick={() => setSelection(null)}>Back to {interview ? "the interview" : challenge ? "the challenge" : tab === "stress" ? "the stress test" : tab === "settings" ? "settings" : "the diagnosis"}</button>
             <Inspector node={node} graph={graph} sim={sim} onChange={(p) => patch(node.id, p)} onConnect={(to) => connect(node.id, to)} onDuplicate={() => duplicate(node)} onDelete={remove} given={given.includes(node.id)} graded={Boolean(challenge)} onRegions={() => { setSelection(null); setTab("settings"); }} />
           </>
         ) : (
@@ -291,7 +333,18 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
                 <button className="btn btn-soft text-fail" onClick={remove}>Delete connection</button>
               </div>
             )}
-            {challenge && (
+            {challenge && interview && (
+              <div className="space-y-4">
+                <div className="flex items-baseline justify-between gap-4"><p className="text-sm text-mute">Mock interview</p>{session && !session.result && <Clock endsAt={session.endsAt} className="text-2xl font-semibold" />}</div>
+                <h2 className="!mt-1 text-2xl">{challenge.title}</h2>
+                <p>{challenge.brief}</p>
+                <Goals challenge={{ ...challenge, goal: { ...challenge.goal, survive: undefined } }} result={null} />
+                <p className="text-[15px] text-mute">When it’s marked, parts will be taken down one at a time. Try it yourself with “Break something”.</p>
+                {session ? <button className="btn btn-main w-full" onClick={() => { setSession((s) => s && (s.result ? s : { ...s, graph: graph.edges.length ? graph : s.graph })); router.push(`/interview/${interview}`); }}>{session.result ? "Back to my result" : "Use this design"}</button>
+                  : <Link className="btn btn-main w-full" href={`/interview/${interview}`}>Start the interview</Link>}
+              </div>
+            )}
+            {challenge && !interview && (
               <div className="space-y-4">
                 <p className="text-sm text-mute">Challenge {at + 1} of {CHALLENGES.length}, {challenge.level.toLowerCase()}</p>
                 <h2 className="!mt-1 text-2xl">{challenge.title}</h2>
@@ -313,12 +366,12 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
             {!challenge && Object.hasOwn(CONCEPTS, preset) && (
               <div><h2 className="text-2xl">{CONCEPTS[preset as keyof typeof CONCEPTS].title}</h2><p className="mt-1.5">{CONCEPTS[preset as keyof typeof CONCEPTS].about}</p></div>
             )}
-            <div className="flex gap-1 rounded-lg bg-sunk p-1">
+            {!interview && <div className="flex gap-1 rounded-lg bg-sunk p-1">
               {([["diagnosis", "Diagnosis"], ["stress", "Stress test"], ["settings", "Settings"]] as const).filter(([k]) => k !== "settings" || !challenge).map(([k, name]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`min-h-9 grow rounded-md text-[15px] ${tab === k ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{name}</button>)}
-            </div>
+            </div>}
             {tab === "stress" && <Stress graph={graph} traffic={traffic} sim={sim} pinned={pinned} onPin={setPinned} onSelect={(id) => setSelection({ type: "node", id })} />}
             {tab === "settings" && !challenge && <Settings graph={graph} onChange={commit} onNote={setNote} />}
-            {tab === "diagnosis" && <div>
+            {tab === "diagnosis" && !interview && <div>
               <h2 className="sr-only">Diagnosis</h2>
               <ul className="space-y-4">
                 {findings.slice(0, 4).map((f) => (
