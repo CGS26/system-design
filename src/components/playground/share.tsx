@@ -29,7 +29,7 @@ function Picture({ graph, sim, title, ref }: { graph: Graph; sim?: SimState; tit
 }
 
 /** One place for getting a design out: a link that rebuilds it, or a picture of it. */
-export function Share({ graph, sim, name, onLink }: { graph: Graph; sim: SimState; name: string; onLink: () => Promise<string> }) {
+export function Share({ graph, sim, name, link }: { graph: Graph; sim: SimState; name: string; link: () => string }) {
   const box = useRef<HTMLDialogElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   // Frozen on opening, so the numbers don't move while someone is looking at them.
@@ -38,11 +38,14 @@ export function Share({ graph, sim, name, onLink }: { graph: Graph; sim: SimStat
   const [theme, setTheme] = useState<Theme>("light");
   const [numbers, setNumbers] = useState(true);
   const [said, setSaid] = useState("");
+  // Shown only when the browser won't copy for us.
+  const [byHand, setByHand] = useState("");
   const open = () => {
     setShot({ graph, sim });
     setTitle(name);
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
     setSaid("");
+    setByHand("");
     box.current?.showModal();
   };
   const run = async (job: (el: SVGSVGElement) => Promise<string>) => {
@@ -54,6 +57,11 @@ export function Share({ graph, sim, name, onLink }: { graph: Graph; sim: SimStat
   const vector = () => run(async (el) => { download(new Blob([await toSvg(el, theme)], { type: "image/svg+xml" }), fileName(title, "svg")); return "SVG downloaded."; });
   // The promise goes in unresolved, because Safari only allows copying straight after a click.
   const copy = () => run(async (el) => { await navigator.clipboard.write([new ClipboardItem({ "image/png": toPng(el, theme) })]); return "Picture copied. Paste it anywhere."; });
+  const copyLink = async () => {
+    const url = link();
+    try { await navigator.clipboard.writeText(url); setByHand(""); setSaid("Link copied. It contains the whole design."); }
+    catch { setByHand(url); setSaid("Your browser blocked copying. Copy the link from the box instead."); }
+  };
   return (
     <>
       <button className="btn btn-quiet btn-sm" onClick={open}>Share</button>
@@ -63,7 +71,8 @@ export function Share({ graph, sim, name, onLink }: { graph: Graph; sim: SimStat
           <div className="flex items-center justify-between gap-4"><h2 className="text-2xl">Share this design</h2><button className="btn btn-soft btn-sm" onClick={() => box.current?.close()}>Close</button></div>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <p className="max-w-[44ch]"><span className="font-medium">A link</span><span className="block text-[15px] text-mute">Opens a working copy that others can change. Nothing is stored on a server.</span></p>
-            <button className="btn btn-main" onClick={async () => setSaid(await onLink())}>Copy link</button>
+            <button className="btn btn-main" onClick={copyLink}>Copy link</button>
+            {byHand && <label className="block basis-full text-[15px]">Link to copy<input className="field mt-1" readOnly value={byHand} onFocus={(e) => e.target.select()} /></label>}
           </div>
           <div className="border-t border-line pt-6">
             <p><span className="font-medium">A picture</span><span className="block text-[15px] text-mute">For a document, slides or a chat.</span></p>

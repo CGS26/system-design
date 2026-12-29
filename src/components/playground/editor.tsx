@@ -20,7 +20,7 @@ import { Spark } from "./spark";
 import { useSim } from "@/lib/use-sim";
 import { EMPTY, useStored } from "@/lib/store";
 import { diagnose } from "@/lib/sim/diagnose";
-import { clean, decode, encode, type Design } from "@/lib/sim/codec";
+import { changesDesign, clean, fromHash, isShared, linkTo, type Design } from "@/lib/sim/codec";
 import { CHALLENGES, fixedIds, grade, repaired, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
 import { KINDS, edgeProblem, makeNode } from "@/lib/sim/kinds";
 import { asChallenge, getInterview } from "@/lib/interviews";
@@ -62,11 +62,19 @@ export default function Editor() {
   const challenge = interview ? asChallenge(interview) : CHALLENGES.find((c) => c.id === q.get("challenge"));
   const preset = q.get("preset") ?? "";
   const design = challenge ? "" : q.get("design") ?? "";
-  // Saving gives the open design an address. Keep its key then, so undo and the clock survive.
-  const [adopted, setAdopted] = useState({ id: "", key: "" });
-  const key = design && adopted.id === design ? adopted.key : challenge?.id ?? (design ? `design:${design}` : preset);
-  const adopt = (id: string) => { setAdopted({ id, key }); window.history.replaceState(null, "", `/playground?design=${id}`); };
-  return <Bench key={key} challenge={challenge} preset={preset} interview={interview?.slug} design={design} onAdopt={adopt} />;
+  // Each new address opens a fresh bench. The exception is one the bench moved to itself, by saving or editing,
+  // which keeps its undo and clock. The router reports that move a little late, so it is noted in advance.
+  const at = q.toString();
+  const [open, setOpen] = useState<{ at: string; next: string | null; n: number }>({ at, next: null, n: 0 });
+  if (at !== open.at) setOpen({ at, next: null, n: open.n + (at === open.next ? 0 : 1) });
+  const stay = (search: string) => { setOpen((o) => ({ ...o, next: search })); window.history.replaceState(null, "", `/playground${search && `?${search}`}`); };
+  // Pasting a shared link into an open playground only changes the hash, so the page itself doesn't reload.
+  useEffect(() => {
+    const onHash = (e: HashChangeEvent) => { if (changesDesign(e.oldURL, e.newURL)) setOpen((o) => ({ ...o, n: o.n + 1 })); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  return <Bench key={open.n} challenge={challenge} preset={preset} interview={interview?.slug} design={design} onStay={stay} />;
 }
 
 const anyOf = <T,>(xs: T[]): T | undefined => xs[Math.floor(Math.random() * xs.length)];
@@ -88,7 +96,7 @@ function initial(challenge: Challenge | undefined, preset: string, interview?: s
       if (mine) return mine;
     } catch { /* fall through to the draft */ }
   }
-  const shared = window.location.hash.startsWith("#d=") ? decode(window.location.hash.slice(3)) : null;
+  const shared = fromHash(window.location.hash);
   if (shared) return shared;
   if (isPreset(preset)) return PRESETS[preset];
   try {
@@ -98,7 +106,7 @@ function initial(challenge: Challenge | undefined, preset: string, interview?: s
   return START;
 }
 
-function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: Challenge; preset: string; interview?: string; design: string; onAdopt: (id: string) => void }) {
+function Bench({ challenge, preset, interview, design, onStay }: { challenge?: Challenge; preset: string; interview?: string; design: string; onStay: (search: string) => void }) {
   const router = useRouter();
   const [session, setSession] = useStored<Session | null>(`interview:${interview ?? "none"}`, NO_SESSION);
   const [tall] = useState(() => window.innerWidth < 640);
@@ -108,6 +116,8 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
     // Saved phone designs are already tall, so only turn wide ones.
     return tall && Math.max(...xs) - Math.min(...xs) > 340 ? { ...d, graph: turn(d.graph) } : d;
   });
+  // An edited example keeps its name while it stays open.
+  const [example] = useState(preset);
   const [hist, dispatch] = useReducer(reduce, { past: [], now: first.graph, future: [] });
   const graph = hist.now;
   const [traffic, setTraffic] = useState(first.traffic);
@@ -150,14 +160,17 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
   useEffect(() => {
     // Only looking at an example shouldn't replace work in progress.
     if (challenge || untouched) return;
+    // A shared link or an example still names the original. Once there is a newer copy here, a reload should open that.
+    const original = isShared(window.location.hash) || (!savedId && Boolean(preset));
     const keep = () => {
       if (savedId) setDesigns((l) => updateSaved(l, savedId, { graph, traffic }));
-      else try { localStorage.setItem("loadbearing:design", JSON.stringify({ graph, traffic })); } catch { /* storage blocked */ }
+      else try { localStorage.setItem("loadbearing:design", JSON.stringify({ graph, traffic })); } catch { return; /* storage blocked */ }
+      if (original) onStay(savedId ? `design=${savedId}` : "");
     };
-    const id = setTimeout(keep, 400);
+    const id = setTimeout(keep, original ? 0 : 400);
     window.addEventListener("pagehide", keep);
     return () => { clearTimeout(id); window.removeEventListener("pagehide", keep); };
-  }, [graph, traffic, challenge, untouched, savedId, setDesigns]);
+  }, [graph, traffic, challenge, untouched, savedId, setDesigns, preset, onStay]);
   useEffect(() => {
     if (!interview || !graph.edges.length) return;
     const id = setTimeout(() => setSession((s) => s && !s.result ? { ...s, graph } : s), 300);
@@ -268,11 +281,6 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
     return () => window.removeEventListener("keydown", onKey);
   }, [remove, selection]);
 
-  const share = async () => {
-    const url = `${location.origin}/playground#d=${encode({ graph, traffic })}`;
-    try { await navigator.clipboard.writeText(url); return "Link copied. It contains the whole design."; }
-    catch { window.location.hash = `d=${encode({ graph, traffic })}`; return "Copy the link from the address bar."; }
-  };
   const check = () => {
     if (!challenge) return;
     const verdict = grade(repaired(graph, given), challenge);
@@ -308,7 +316,7 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
     setNote("Everything is back to normal.");
   };
 
-  const title = mine?.name ?? challenge?.title ?? (isPreset(preset) ? PRESETS[preset].title : "");
+  const title = mine?.name ?? challenge?.title ?? (isPreset(example) ? PRESETS[example].title : "");
   const node = selection?.type === "node" ? graph.nodes.find((n) => n.id === selection.id) : undefined;
   const findings = diagnose(graph, live, sim);
   const at = challenge ? CHALLENGES.indexOf(challenge) : -1;
@@ -335,8 +343,8 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
         <span className="grow" />
         <button className="btn btn-quiet btn-sm !px-2.5" aria-label="Undo" title="Undo" onClick={() => dispatch({ type: "undo" })} disabled={!hist.past.length}><Icon name="undo" /></button>
         <button className="btn btn-quiet btn-sm !px-2.5 max-[379px]:!hidden" aria-label="Redo" title="Redo" onClick={() => dispatch({ type: "redo" })} disabled={!hist.future.length}><Icon name="redo" /></button>
-        {!interview && <Save design={{ graph, traffic }} saved={Boolean(mine)} name={title} onSaved={(id) => { if (challenge) setNote("Saved. Find it in Open, under Yours."); else { onAdopt(id); setNote("Saved. Changes are kept as you work."); } }} />}
-        <Share graph={graph} sim={sim} name={title} onLink={share} />
+        {!interview && <Save design={{ graph, traffic }} saved={Boolean(mine)} name={title} onSaved={(id) => { if (challenge) setNote("Saved. Find it in Open, under Yours."); else { onStay(`design=${id}`); setNote("Saved. Changes are kept as you work."); } }} />}
+        <Share graph={graph} sim={sim} name={title} link={() => location.origin + linkTo({ graph, traffic })} />
         <button className="btn btn-quiet btn-sm !px-2.5" aria-label={full ? "Leave fullscreen" : "Fullscreen"} title={`${full ? "Leave fullscreen" : "Fullscreen"}  ⇧F`} onClick={() => fullscreen(!full)}><Icon name={full ? "shrink" : "expand"} /></button>
         <Pop label={<Icon name="more" />} name="More" id="more-menu" down quiet>
           <ul className="-m-2 text-[15px]">

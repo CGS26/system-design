@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Slider } from "./playground/inspector";
 import { Choice } from "./labs/ui";
 import { bytes, compact, fromLog, toLog } from "@/lib/format";
-import { encode } from "@/lib/sim/codec";
+import { linkTo } from "@/lib/sim/codec";
 import { designFor, estimate, SCENARIOS, type Inputs } from "@/lib/estimate";
 
 function LogSlider({ label, value, lo, hi, text, onChange }: { label: string; value: number; lo: number; hi: number; text: string; onChange: (v: number) => void }) {
@@ -17,7 +17,7 @@ export function Estimator() {
   const set = (p: Partial<Inputs>) => setV({ ...v, ...p });
   const r = estimate(v);
   const { slices, ...design } = designFor(v);
-  const link = `/playground#d=${encode(design)}`;
+  const link = linkTo(design);
   const verdict = [
     r.peakWrites > 8_000 ? `${compact(r.peakWrites)} writes a second is more than one primary will take comfortably. Plan to shard.` : `One primary can take ${compact(r.peakWrites)} writes a second. No sharding needed for write load.`,
     r.peakReads > 5_000 ? `${compact(r.peakReads)} reads a second needs a cache or read replicas.` : "One indexed database can serve these reads directly.",

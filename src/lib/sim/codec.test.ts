@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clean, decode, encode } from "./codec";
+import { changesDesign, clean, decode, encode, fromHash, linkTo } from "./codec";
 import { diagnose } from "./diagnose";
 import { settle } from "./engine";
 import { PRESETS } from "./presets";
@@ -21,6 +21,23 @@ describe("codec", () => {
       expect(back.graph).toEqual(JSON.parse(JSON.stringify(d.graph)));
       expect(back.traffic).toEqual(d.traffic);
     }
+  });
+  it("reads a design back from its own link, and ignores other hashes", () => {
+    const { graph, traffic } = PRESETS["cache-aside"];
+    const url = new URL(linkTo({ graph, traffic }), "https://x.test");
+    expect(url.pathname).toBe("/playground");
+    expect(fromHash(url.hash)?.graph.nodes.map((n) => n.id)).toEqual(graph.nodes.map((n) => n.id));
+    expect(fromHash("#main")).toBeNull();
+    expect(fromHash("")).toBeNull();
+  });
+  it("loads a design when a link arrives or is left, but not for in-page links", () => {
+    const at = (hash: string) => `https://x.test/playground${hash}`;
+    expect(changesDesign(at(""), at("#d=abc"))).toBe(true);
+    expect(changesDesign(at("#d=abc"), at("#d=xyz"))).toBe(true);
+    expect(changesDesign(at("#d=abc"), at(""))).toBe(true);
+    expect(changesDesign(at("#d=abc"), at("#main"))).toBe(false);
+    expect(changesDesign(at(""), at("#main"))).toBe(false);
+    expect(changesDesign(at("#main"), at(""))).toBe(false);
   });
   it("drops invalid parts and rejects rubbish", () => {
     expect(decode("%%%")).toBeNull();

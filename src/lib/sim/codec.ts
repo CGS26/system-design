@@ -98,6 +98,17 @@ export function encode(d: Design): string {
   return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
+const HASH = "#d=";
+export const linkTo = (d: Design) => `/playground${HASH}${encode(d)}`;
+export const isShared = (hash: string) => hash.startsWith(HASH);
+export const fromHash = (hash: string) => (isShared(hash) ? decode(hash.slice(HASH.length)) : null);
+
+/** Whether going from one address to another on the same page should load a design. Ordinary in-page links should not. */
+export function changesDesign(from: string, to: string): boolean {
+  const a = new URL(from).hash, b = new URL(to).hash;
+  return isShared(b) || (!b && isShared(a));
+}
+
 export function decode(s: string): Design | null {
   try {
     const bin = atob(s.replaceAll("-", "+").replaceAll("_", "/"));
