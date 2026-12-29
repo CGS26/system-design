@@ -118,6 +118,12 @@ A cache can also hide a problem until the day it's emptied. Test your system wit
 
 The next lesson covers running a cache [across many machines](/learn/distributed-caching).
 
+## Asking for what isn't there
+
+Someone requests user 999999999, who doesn't exist. The cache has nothing, so the database is asked, every time. This is **cache penetration**, and attackers do it on purpose. Store "not found" for a short time, called **negative caching**, or check a [Bloom filter](/learn/probabilistic) first.
+
+A **cache avalanche** is different: thousands of keys expire in the same second, or the whole cache restarts. Add a random amount to every expiry time, and warm a new cache before sending it traffic.
+
 ```quiz
 Q: The hit ratio drops from 98% to 96%. How does database load change?
 - It rises by 2%

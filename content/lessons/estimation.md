@@ -2,7 +2,7 @@
 title: Estimating load
 summary: Turn a vague "millions of users" into requests, bytes and machines in two minutes.
 ---
-An estimate tells you which kind of problem you have. Being off by a factor of two is fine. Being off by a thousand means building the wrong thing.
+These rough sums are called **back-of-the-envelope** estimates. An estimate tells you which kind of problem you have. Being off by a factor of two is fine. Being off by a thousand means building the wrong thing.
 
 ## Four steps
 

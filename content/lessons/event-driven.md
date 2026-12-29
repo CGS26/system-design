@@ -105,6 +105,10 @@ These three are separate choices. You can have events without CQRS, and CQRS wit
 4. Write its format down where others can find it.
 5. Only add optional fields later.
 
+## The other half: the inbox
+
+The outbox makes sure an event is sent. The **inbox pattern** makes sure it's handled once. The receiver stores the event's ID in its own database, in the *same transaction* as the work. If the ID is already there, it has seen this one, and stops.
+
 ```quiz
 Q: Which of these is an event?
 - ChargeCard

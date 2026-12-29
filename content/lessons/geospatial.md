@@ -94,6 +94,12 @@ Sharding by region keeps nearby queries on one machine, but Tokyo is far busier 
 
 A handful of location points can identify a person. Round positions, delete trails early, and never return another user's exact position when "about 2 km away" would do. Even distances can be used to work out where someone is, by asking from three places.
 
+## Finding a route
+
+A road map is a graph: junctions joined by roads, each with a travel time. **Dijkstra's algorithm** explores outwards from the start, nearest first, until it reaches the goal. **A\*** (say "A star") does the same, but prefers directions that head towards the goal, so it looks at far less.
+
+For a whole country that's still too slow. Real services prepare shortcuts between major junctions in advance, known as **contraction hierarchies**, and answer in milliseconds. Live traffic changes the times, so the shortcuts are refreshed every few minutes.
+
 ```quiz
 Q: With geohash, why search the neighbouring boxes as well?
 - To get more results

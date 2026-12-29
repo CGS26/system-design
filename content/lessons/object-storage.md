@@ -80,6 +80,14 @@ Today most new systems put data in object storage and compute elsewhere, and sca
 
 Object storage is cheap enough to keep everything. Tables in open formats such as Parquet, managed by Iceberg or Delta Lake, add transactions and history on top of plain files. [Analytics](/learn/analytics) continues from here.
 
+## What's underneath
+
+**Block storage** is a raw disk over the network. One machine attaches it and puts a database on it. **File storage** is a shared folder that many machines open at once. Both sit on groups of disks.
+
+**RAID** joins disks in one machine. RAID 1 keeps two copies. RAID 5 and 6 survive one or two failed disks with less waste. RAID 10 combines copying with speed, and is the usual choice for databases. None of them is a backup, and none survives losing the machine.
+
+**Content-addressed** storage names each piece by the hash of its contents. Equal pieces get equal names, so they're stored once. That's **deduplication**, and it's how Git, container images and backup tools save space.
+
 ```quiz
 Q: Data is split into 10 pieces with 4 extra. How many disks can fail, and how much space does it use?
 * 4 disks, 1.4 times the space

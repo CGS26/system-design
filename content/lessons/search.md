@@ -96,6 +96,10 @@ In production, watch three things: searches with **no results**, searches with *
 
 Up to a few million documents, PostgreSQL's full-text search is often enough, and is always in step. Move when you need better ranking, typo tolerance, facets or scale.
 
+## Forgiving mistakes
+
+**Fuzzy search** also matches words that are nearly right. The usual measure is **edit distance**: how many letters must be added, removed or changed. "Recieve" is two changes from "receive". Allow one change for short words and two for longer ones, and rank exact matches first.
+
 ```quiz
 Q: Users search for "AB-12" and get nothing, though it exists. What's the likeliest cause?
 - The server is down

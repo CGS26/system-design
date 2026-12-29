@@ -94,6 +94,10 @@ Ordinary systems assume machines crash but don't lie. That's reasonable inside o
 
 Electing a leader, holding [locks](/learn/distributed-locks), storing cluster configuration, listing which servers are alive, and ordering the log of a strongly consistent database.
 
+## What the log is for
+
+Give several machines the same starting state and the same commands in the same order, and they end up identical. This is **state machine replication**. Raft and Paxos agree on the order of the log, and everything above it, whether a key-value store or a lock service, is an ordinary program that applies the log line by line. The program must be predictable: no random numbers and no reading the clock.
+
 ```quiz
 Q: A 5-node cluster splits into groups of 3 and 2. What happens?
 - Both groups accept writes

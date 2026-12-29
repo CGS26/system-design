@@ -1,5 +1,101 @@
 /** One line per term: name | meaning | lesson that explains it. */
 const RAW = `
+Actor model|Small units that own their data and handle one message at a time.|concurrency
+Adaptive bitrate|Letting the player switch video quality as the network changes.|media
+ADR|A short, permanent note about one decision and why it was made.|design-documents
+Bastion|One hardened machine people pass through to reach private ones.|cloud-networking
+BGP|How networks tell each other which addresses they can reach.|cloud-networking
+C4 model|Four levels of diagram: context, containers, components, code.|design-documents
+Cache penetration|Repeated requests for something that doesn't exist, so each one misses the cache. Store "not found" briefly.|caching
+Cascading failure|One part fails and its load knocks over the next.|resilience
+CIDR|Writing an address range with a slash, such as 10.0.0.0/16.|cloud-networking
+CI/CD|Building, testing and releasing every change automatically.|delivery-pipelines
+Clock skew|The difference between two machines' clocks.|time-and-order
+Codec|A method for compressing video or sound.|media
+Collaborative filtering|Recommending what similar people liked.|ranking-and-ads
+Compare-and-swap|Changing a value only if it's still what you last saw, in one step.|concurrency
+Composite index|An index over several columns, where their order matters.|indexing
+Context switch|A processor core stopping one thread to run another.|concurrency
+Continuous batching|Letting requests join and leave a model's batch after every token.|model-serving
+Copy-on-write|Sharing one copy until somebody changes it.|concurrency
+Core Web Vitals|Three measures of how a page feels: loading, reacting and staying still.|frontend
+CORS|How a server lets a page from another site read its responses.|frontend
+Covering index|An index that holds everything a query needs, so the table isn't read.|indexing
+Data catalogue|A list of what data exists, what it means and who owns it.|data-governance
+Data contract|A producer's written promise about the shape and freshness of its data.|data-governance
+Data mesh|Each business area publishing its own data as a product.|data-governance
+Deadline propagation|Passing the remaining time along a chain of calls.|resilience
+Device shadow|A server's copy of a device's wanted and reported state. Also called a digital twin.|connected-devices
+Directory-based partitioning|Using a lookup table to find which shard holds a key.|sharding
+Distributed tracing|Following one request through every service it touches.|observability
+DKIM|A signature proving an email came from its domain unchanged.|reaching-people
+DMARC|A rule telling receivers what to do with email that fails its checks.|reaching-people
+Double-entry ledger|Recording money as movements between accounts that always add up to zero.|money-and-stock
+DRM|Encryption that lets only approved players show a video.|media
+Epoll|The Linux feature that reports which of many connections are ready.|concurrency
+Expand and contract|Changing a database by adding first and removing only later.|deployments
+False sharing|Two cores slowing each other by changing neighbouring memory.|concurrency
+Functional requirement|Something a system must do.|design-documents
+GitOps|Keeping what's running in line with a Git repository, automatically.|delivery-pipelines
+Golden signals|Latency, traffic, errors and saturation.|observability
+Graceful degradation|Offering a reduced service in place of an error.|resilience
+Graceful shutdown|Finishing current work before stopping.|load-balancing
+HLS|A common format for streaming video in small segments.|media
+Hub and spoke|Joining many networks through one central point.|cloud-networking
+Hydration|Attaching behaviour to a page whose HTML came from the server.|frontend
+Immutable infrastructure|Replacing servers with new ones, never changing them in place.|delivery-pipelines
+IoT|The Internet of Things: physical devices connected to a network.|connected-devices
+Islands architecture|Mostly plain HTML, with code only for the interactive parts.|frontend
+KV cache|A model's saved work on earlier tokens. Often what limits how many people it can serve.|model-serving
+Layer 4|The transport level: TCP and UDP connections.|load-balancing
+Layer 7|The application level: HTTP requests.|load-balancing
+Least connections|Sending each request to the server with the fewest in progress.|load-balancing
+Least privilege|Giving each person or service only the access it needs.|security
+Lineage|A map of which data was built from which.|data-governance
+Local-first|Apps that work fully on the device and sync when they can.|offline-and-mobile
+Low-level design|The classes and methods inside one component.|object-design
+Matching engine|The part of an exchange that pairs buyers with sellers.|money-and-stock
+MCP|The Model Context Protocol, a standard way to connect AI apps to tools and data.|model-serving
+MFA|Multi-factor authentication: proving who you are in two or more ways.|identity
+Monorepo|One repository holding many projects.|delivery-pipelines
+MQTT|A tiny publish-and-subscribe protocol for devices on weak networks.|connected-devices
+MTU|The largest packet a network will carry.|cloud-networking
+Mutex|A lock that one thread can hold at a time.|concurrency
+Negative caching|Remembering for a short time that something doesn't exist.|caching
+Non-functional requirement|How well a system must work: speed, scale, safety.|design-documents
+Optimistic update|Showing a change before the server confirms it.|frontend
+Order book|All open offers to buy and sell one thing, sorted by price.|money-and-stock
+OSI model|Seven layers that describe how networks are built.|cloud-networking
+Pagination|Returning a long list one part at a time.|api-design
+Pessimistic locking|Locking a row before you change it, so others wait.|transactions
+Postmortem|A review after an incident that looks for causes, not culprits.|incidents
+Preflight request|A browser asking permission before sending a cross-site request.|frontend
+Private link|Reaching another network's service through an address in your own.|cloud-networking
+Quantisation|Storing a model's numbers with less precision to save memory.|model-serving
+Reconciliation|Comparing your records with someone else's, line by line.|money-and-stock
+Resumable upload|Sending a file in parts, so a break doesn't mean starting again.|offline-and-mobile
+Reverse ETL|Copying results from a warehouse back into everyday tools.|data-governance
+Ring buffer|A fixed array whose end joins its beginning, used as a fast queue.|concurrency
+SBOM|A list of everything inside a software release.|delivery-pipelines
+Semantic cache|Reusing an answer for a question that means nearly the same.|model-serving
+Semaphore|A counter that lets only so many in at once.|concurrency
+Sequence diagram|A drawing of who calls whom, in order.|design-documents
+Server-side rendering|Building a page's HTML on the server for each request.|frontend
+Service worker|A script between a page and the network, used for offline work.|frontend
+SFU|A server that passes each caller's video on to the others.|media
+SOLID|Five guides for keeping classes easy to change.|object-design
+Speculative decoding|A small model guesses ahead and a large one checks.|model-serving
+SPF|A DNS record listing who may send email for a domain.|reaching-people
+SSO|Single sign-on: one company sign-in for every tool.|identity
+Structured logging|Writing logs as fields that a machine can search.|observability
+Subnet|A slice of a private network's addresses.|cloud-networking
+Supply chain attack|Reaching you through a package or tool that you trust.|delivery-pipelines
+Sync engine|The part of an app that keeps local and server data in step.|offline-and-mobile
+Thread pool|A fixed set of threads that take jobs from a queue.|concurrency
+Transcoding|Converting a video into other sizes and formats.|media
+Vector clock|A counter for each machine, showing which events could have caused which.|time-and-order
+WAF|A web application firewall, which filters hostile requests.|abuse
+Zero-copy|Sending data without passing it through your program.|concurrency
 ACID|Atomic, consistent, isolated, durable: the four promises of a database transaction.|transactions
 Active-active|Every copy serves traffic, so none is idle and losing one needs no switch.|availability
 Active-passive|One copy serves while another waits to take over.|availability

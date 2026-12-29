@@ -83,6 +83,10 @@ The function is easy to move. The triggers, permissions and queues around it are
 
 There's no machine to log in to, so you need good logs and [traces](/learn/observability) from the start. Watch concurrency against its limit, throttled calls, cold start share, and cost per day. **Set a budget alert on day one.**
 
+## Smaller than a container
+
+**WebAssembly** runs compiled code from many languages in a tight sandbox that starts in under a millisecond, where a container takes far longer. That suits running code at the edge, or running plug-ins written by your customers. It can reach only what you hand to it, which is good for safety and sometimes awkward for programs that expect a full operating system.
+
 ```quiz
 Q: Traffic spikes, functions scale to 3,000 copies, and the database refuses connections. What's the best fix?
 - A bigger function

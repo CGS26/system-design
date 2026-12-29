@@ -1,6 +1,6 @@
 # Loadbearing
 
-Learn system design by breaking systems. A free Next.js site with 68 in-depth lessons, a live architecture playground with 27 kinds of component and 17 graded challenges, 26 labs, 24 case studies, a glossary, a cheat sheet, a capacity estimator and interview practice. There is no backend and no account: progress is kept in the visitor's browser.
+Learn system design by breaking systems. A free Next.js site with 82 in-depth lessons, a live architecture playground with 27 kinds of component and 17 graded challenges, 26 labs, 24 case studies, a glossary, a cheat sheet, a capacity estimator and interview practice. There is no backend and no account: progress is kept in the visitor's browser.
 
 ## Run it
 

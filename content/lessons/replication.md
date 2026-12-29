@@ -92,6 +92,10 @@ The client, or a coordinator, writes to several copies at once. There's no failo
 | Always accept writes | Leaderless |
 | Offline or many regions writing | Multi-leader, with a merge plan |
 
+## A chain of copies
+
+In **chain replication**, the copies stand in a line. Writes enter at the head and pass along to the tail. Reads go to the tail, which has only writes that every copy holds, so reads are always up to date. Work is spread evenly, and throughput is high. The drawback is that one slow machine slows every write, and a separate service must repair the chain when a link fails.
+
 ```quiz
 Q: Your database is at its limit with 90% writes. You add three replicas. What happens?
 * Almost nothing improves

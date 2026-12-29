@@ -37,7 +37,7 @@ Be careful what the check tests. If it includes the database and the database hi
 
 **Round robin** gives each server the next request in turn. It ignores how long requests take, so one server can collect several slow ones by bad luck.
 
-**Fewest open requests** watches what's actually in progress. A slow server naturally gets less. It's the best general default for one balancer.
+**Fewest open requests**, usually called **least connections**, watches what's actually in progress. A slow server naturally gets less. It's the best general default for one balancer.
 
 **Best of two random choices** picks two servers at random and uses the less busy one. It sounds crude, but it avoids nearly all bad luck. It also avoids the **herd effect**, where several balancers all see the same "least busy" server and flood it together.
 
@@ -68,7 +68,7 @@ Keep three questions apart. *Is the process alive?* If not, restart it. *Is it r
 
 ## Taking a server out gently
 
-**Draining** stops new requests and lets current ones finish, usually for up to 30 seconds. Without it, each deployment cuts off a few users mid-request.
+**Connection draining** stops new requests and lets current ones finish, usually for up to 30 seconds. Without it, each deployment cuts off a few users mid-request.
 
 **Slow start** does the opposite for a new server. It gets a small share of traffic at first, while its caches and connections warm up.
 
@@ -85,6 +85,14 @@ Two balancers share one **virtual IP address**. The active one answers for it. I
 ## Long connections
 
 WebSockets and gRPC keep a connection open for hours. A layer 4 balancer decides once, when the connection opens, so a new server stays idle while old ones stay busy. Use a layer 7 balancer that spreads individual requests, or have clients reconnect from time to time.
+
+## Two more ideas at large scale
+
+Picking two servers at random and using the less busy one is called the **power of two choices**. It nearly matches perfect knowledge at almost no cost.
+
+With **direct server return**, the balancer handles only incoming packets, and servers answer the user directly. Replies are far larger than requests, so one balancer can then serve enormous traffic. It works only at layer 4.
+
+When a server is told to stop, it should do a **graceful shutdown**: report itself as not ready, finish what it has, close its connections, then exit.
 
 ```quiz
 Q: One of ten servers starts returning errors instantly. With "fewest open requests", what might happen?

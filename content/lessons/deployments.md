@@ -26,7 +26,7 @@ During any gradual release, old and new code run at the same time, so the databa
 4. **Switch.** Read from `full_name`.
 5. **Contract.** Once nothing uses `name`, drop it.
 
-Each step is safe to stop at or reverse. Doing it in one go means an outage or lost data.
+This is the **expand and contract** pattern. Each step is safe to stop at or reverse. Doing it in one go means an outage or lost data.
 
 ## Practise recovery
 

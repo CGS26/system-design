@@ -60,7 +60,7 @@ When the queue grows faster than you can work, something must give. The choices 
 - **Drop** what's no longer useful. An hour-old "is typing" message is worthless.
 - **Prioritise**, with separate queues for urgent and bulk.
 
-An unlimited queue hides overload until memory runs out. **Always set a maximum length**, and decide what happens when it's reached.
+Telling the sender to slow down is called **backpressure**. An unlimited queue hides overload until memory runs out. **Always set a maximum length**, and decide what happens when it's reached.
 
 ## How long to clear a backlog
 
@@ -91,6 +91,12 @@ Queues like small messages, and many cap them at a few hundred KB. Put a large f
 | Many readers, replay | [Kafka](/learn/event-streams) |
 | Already have PostgreSQL, modest load | A jobs table with `SKIP LOCKED` |
 | Delays and complex steps | A [workflow engine](/learn/job-scheduling) |
+
+## Lines that aren't first come, first served
+
+A **priority queue** serves urgent work first. Under constant load, low-priority work may never run, so reserve a share of workers for it. Separate queues are usually easier to reason about than priorities inside one.
+
+A **delay queue** holds a message until a set time: "cancel this order in 30 minutes if it isn't paid". Many brokers support this up to a limit. For longer delays, store the time in a database table and let a job collect whatever is due.
 
 ```quiz
 Q: The queue grows every weekday and empties every night. Is that a problem?

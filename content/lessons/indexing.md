@@ -9,9 +9,9 @@ In a table of 10 million rows, a full scan reads 10 million. A B-tree index find
 ## Rules that cover most cases
 
 - Index what you filter, join and sort by.
-- In an index on `(country, city)`, order matters. It helps `country = 'IN'` and `country = 'IN' AND city = 'Pune'`. It doesn't help `city = 'Pune'` alone.
+- An index on several columns is a **composite index**. In one on `(country, city)`, order matters. It helps `country = 'IN'` and `country = 'IN' AND city = 'Pune'`. It doesn't help `city = 'Pune'` alone.
 - Put equality columns first and the range column last.
-- If the index holds every column a query needs, the table isn't read at all. That's a **covering** index.
+- If the index holds every column a query needs, the table isn't read at all. That's a **covering index**.
 
 Each index must be updated on each write, so ten indexes make inserts much slower. Ask the database what it's doing with `EXPLAIN ANALYZE` before you guess.
 
@@ -95,6 +95,16 @@ The slowest "query" is often a loop. Load 50 posts, then load each author separa
 Each one takes disk and memory and slows every write. Look for unused ones now and then and remove them. Build new ones without blocking the table: `CREATE INDEX CONCURRENTLY` in PostgreSQL.
 
 For the machinery underneath, see [storage engines](/learn/storage-engines). For text, see [search](/learn/search).
+
+## Indexing only some rows
+
+A **partial index** covers only rows that match a condition. If 1% of orders are open and you only ever search those, index just them:
+
+```sql
+CREATE INDEX open_orders ON orders (created) WHERE status = 'open';
+```
+
+It's a hundredth of the size, and changes to closed orders don't touch it.
 
 ```quiz
 Q: Which index best serves: WHERE user_id = 7 AND created > '2026-01-01' ORDER BY created?

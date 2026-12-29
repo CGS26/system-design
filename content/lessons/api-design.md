@@ -26,7 +26,7 @@ POST   /orders/8841/refunds
 
 ## Paging
 
-`?page=500` makes the database read and throw away 499 pages. Rows also shift while someone is paging, so they see repeats. A **cursor** avoids both:
+`?page=500` makes the database read and throw away 499 pages. Rows also shift while someone is paging, so they see repeats. This is **offset pagination**. **Cursor pagination** avoids both problems:
 
 ```json
 { "items": [], "next": "eyJjcmVhdGVkIjoiMjAyNi0wMS0wNCJ9" }
@@ -129,6 +129,12 @@ Clients should ignore fields they don't know, or even *adding* one will break th
 - Wrap lists in an object, so you can add paging later.
 - Describe the API in **OpenAPI**, and generate documentation and clients from it.
 - Put a request ID in every response, so that a complaint can be traced.
+
+## Many at once, and more than one format
+
+A **batch endpoint** accepts up to, say, 100 items in one call. Return a result for *each* item, because some will fail, and set a maximum.
+
+With **content negotiation**, one address serves several formats. The client sends `Accept: text/csv` or `Accept-Language: de`. Add a matching `Vary` header, or a cache will give the German page to everyone.
 
 ```quiz
 Q: A mobile client's "create order" call times out. What should the API make possible?

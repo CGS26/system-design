@@ -27,6 +27,7 @@ A common mix is a token that lasts minutes, plus a refresh token that can be can
 ## Defence in layers
 
 - **Encrypt in transit** everywhere, including between your own services.
+- Use **least privilege**: give each person and service only the access it needs.
 - **Encrypt at rest**, and remember it protects stolen disks, not stolen passwords.
 - **Hash passwords** with Argon2 or bcrypt, never a fast hash such as SHA-256.
 - **Give each service the least access** that works. The report generator doesn't need write access.
@@ -101,6 +102,10 @@ Most of the code you run was written by others. Pin exact versions, let a tool p
 - [Identity](/learn/identity): sign-in, OAuth, tokens and permissions
 - [Protecting data](/learn/data-protection): encryption, keys and privacy law
 - [Attacks and abuse](/learn/abuse): floods, bots and fake accounts
+
+## Proof in both directions
+
+Ordinary TLS proves the server to the client. In **mTLS** (mutual TLS), the client shows a certificate too, so each service knows exactly which service is calling. A [service mesh](/learn/containers) can handle the certificates for you and replace them every few hours.
 
 ```quiz
 Q: An attacker changes the ID in a URL and sees another customer's order. What was missing?

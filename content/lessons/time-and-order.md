@@ -16,7 +16,9 @@ So if server A stamps an event 10:00:00.005 and server B stamps another 10:00:00
 
 A **Lamport clock** is a counter. Add one for each event. Send it with each message. On receiving one, jump to the larger of the two and add one. If A caused B, then A's number is smaller.
 
-A **version vector** keeps one counter per machine. It can also tell you when two events happened *without knowing of each other*, which is what a conflict is.
+The gap between two machines' clocks is **clock skew**, which is why these counters exist.
+
+A **version vector**, a close relative of the **vector clock**, keeps one counter per machine. It can also tell you when two events happened *without knowing of each other*, which is what a conflict is.
 
 ## IDs that sort
 

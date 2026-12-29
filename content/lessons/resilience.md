@@ -53,7 +53,7 @@ Look at the dependency's real p99 and go a little above. If it's 200 ms, a 500 m
 
 Set two: a short one for **connecting**, since a healthy machine answers in milliseconds, and a longer one for **the reply**.
 
-**Deadlines** are better than timeouts in a chain. The first service says "I need this by 10:00:01.500" and passes it on. Every service checks how much is left and gives up when it's gone. gRPC does this for you.
+**Deadlines** are better than timeouts in a chain, and handing them on is called **deadline propagation**. The first service says "I need this by 10:00:01.500" and passes it on. Every service checks how much is left and gives up when it's gone. gRPC does this for you.
 
 ## Backoff with jitter
 
@@ -75,7 +75,7 @@ Without the random part, a thousand clients that failed together retry together,
 
 ## Overload that feeds itself
 
-A **metastable failure** is one that stays after its cause has gone:
+When one part fails and its load knocks over the next, that's a **cascading failure**. A **metastable failure** is one that stays after its cause has gone:
 
 1. A short spike makes the service slow.
 2. Clients time out and retry, so traffic doubles.
@@ -111,6 +111,10 @@ A **statically stable** system keeps working when the thing that manages it is d
 ## Prove it
 
 Turn things off on purpose. Begin in a test environment, then try it in production, in working hours, with a stop button. Ask "what do we expect to happen?" first. If you're surprised, you found something. This is **chaos engineering**, covered in [testing](/learn/testing).
+
+## Offering less
+
+**Graceful degradation** means serving something reduced in place of an error. No recommendations? Show best sellers. Search down? Let people browse. Decide in advance which parts of each page are essential, and test the reduced version, because it will run on your worst day.
 
 ```quiz
 Q: A dependency gets slow but doesn't fail. Why is that often worse than being down?

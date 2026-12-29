@@ -75,6 +75,8 @@ A **runbook** should work for a tired person at 3 a.m.: what the alert means, ho
 
 ## The review afterwards
 
+This is often called a **postmortem**.
+
 Within a few days, write down:
 
 1. What happened, and what users experienced

@@ -7,7 +7,7 @@ If data has copies, a write takes time to reach them all. **Consistency** is the
 From strongest to weakest:
 
 - **Linearizable.** As if there were one copy. Once a write finishes, everyone sees it.
-- **Causal.** If B was a response to A, nobody sees B without A.
+- **Causal consistency.** If B was a response to A, nobody sees B without A.
 - **Read your writes.** You always see your own changes.
 - **Eventual.** If writes stop, copies agree in the end.
 
@@ -94,6 +94,10 @@ Many are adjustable per request, so "is it CP or AP?" often has the answer "whic
 - **Say "pending"** when something is.
 - **Prefer operations that can be combined.** "Add 5" from two places merges. "Set to 105" doesn't.
 - **Apologise and compensate.** Refund the rare double booking. If it happens once in a million orders, that may cost far less than preventing it.
+
+## The strongest promise
+
+**External consistency** adds real time to transactions: if one finished before another began, everybody sees them in that order, anywhere in the world. Spanner offers it by using precise clocks and [waiting out their error](/learn/time-and-order).
 
 ```quiz
 Q: During a network split, a cash machine lets you withdraw up to a small limit without contacting the bank. What did the bank choose?

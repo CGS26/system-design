@@ -19,7 +19,11 @@ Work from the top down. A graph shows errors rising, a trace shows they come fro
 3. **Errors**, as a share of requests
 4. **Saturation**: how full is the tightest resource?
 
+Google's engineers call these the **golden signals**.
+
 ## Logs a machine can read
+
+This is **structured logging**: fields, not sentences.
 
 ```json
 {"time":"2026-03-04T10:12:07Z","level":"error","trace":"a41f","route":"/pay","user":"u_81","ms":3021,"error":"provider_timeout"}
@@ -27,7 +31,7 @@ Work from the top down. A graph shows errors rising, a trace shows they come fro
 
 Give every request an ID at the edge and pass it everywhere. Then you can collect everything about one failed payment in a single search. Never log passwords, tokens or card numbers.
 
-Watch out for metric labels with endless values. Labelling by user ID creates one time series per user, and a large bill.
+Watch out for metric labels with endless values, known as **high cardinality**. Labelling by user ID creates one time series per user, and a large bill.
 
 ## Alerts people trust
 
@@ -45,9 +49,11 @@ A good approach is to alert on how fast the [error budget](/learn/availability) 
 | **Gauge** | Memory used, queue length | Goes up and down |
 | **Histogram** | Request times | Counts per range, so percentiles can be combined |
 
-Two checklists cover most dashboards. **RED** is for services: rate, errors, duration. **USE** is for resources such as disks and pools: utilisation, saturation, errors.
+Two checklists cover most dashboards. The **RED method** is for services: rate, errors, duration. The **USE method** is for resources such as disks and pools: utilisation, saturation, errors.
 
 ## Reading a trace
+
+Following one request through every service is **distributed tracing**.
 
 ```text
 GET /checkout                              ████████████████████ 820 ms

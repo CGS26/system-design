@@ -102,6 +102,10 @@ Some data must stay in certain places, or follow rules when it leaves them. A ho
 
 Multi-region multiplies servers, storage and data transfer, and slows every change. Before starting, write down what an hour of a region being down would cost, and how often it really happens. For many products, one region with three zones, tested backups elsewhere and a [recovery plan](/learn/disaster-recovery) is the right answer.
 
+## Each row in its own region
+
+**Geo-partitioning** places rows by a column such as the customer's country. A German customer's data lives in Frankfurt, close to them and inside the EU. Most requests then stay in one region. The cost comes when you need data from several at once, so keep global reports on a separate copy.
+
 ```quiz
 Q: European and American users both complain of slow page loads. Saving is rare. What's the best next step?
 - Active-active writes

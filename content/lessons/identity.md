@@ -61,7 +61,7 @@ For machine to machine, with no person involved, use **client credentials**.
 
 ## Single sign-on for companies
 
-Employees sign in once with their company and reach everything. **SAML** is the older XML form, still widely required. **OIDC** is the modern one. **SCIM** creates and, more importantly, *removes* accounts automatically when people leave.
+This is **single sign-on** (SSO). Employees sign in once with their company and reach everything. **SAML** is the older XML form, still widely required. **OIDC** is the modern one. **SCIM** creates and, more importantly, *removes* accounts automatically when people leave.
 
 Don't write SAML yourself. Its XML signatures are notoriously easy to check wrongly.
 
@@ -101,6 +101,10 @@ Make them long and random, with a prefix people and scanners can recognise (`sho
 ## Buy or build?
 
 Use a well-tested library or an identity provider. The number of ways to get this subtly wrong is large, and the cost of being wrong is total.
+
+## More than one proof
+
+**Multi-factor authentication** (MFA) asks for two different kinds of proof: something you know, something you have, something you are. From weakest to strongest: text message, code from an app, approval on a phone, passkey or security key. Only the last can't be handed to a convincing fake site.
 
 ```quiz
 Q: What's the main drawback of a JWT that lasts 24 hours?

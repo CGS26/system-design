@@ -25,9 +25,9 @@ For most consumer apps, `user_id` is right. For business software, `company_id`.
 
 | Method | Good | Bad |
 | --- | --- | --- |
-| Range | Range queries stay on one shard | Hot spots at the end |
-| Hash | Even spread | Range queries touch every shard |
-| Lookup table | Total control | Another service to run |
+| Range (**range partitioning**) | Range queries stay on one shard | Hot spots at the end |
+| Hash (**hash partitioning**) | Even spread | Range queries touch every shard |
+| Lookup table (**directory-based**) | Total control | Another service to run |
 
 With hashing, use [consistent hashing](/learn/consistent-hashing) or a fixed large number of small partitions, so that adding machines moves little data.
 

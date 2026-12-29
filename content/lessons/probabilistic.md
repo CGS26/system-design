@@ -73,6 +73,10 @@ Not approximate, but random. A **skip list** is a linked list with express lanes
 
 Don't use them for billing, votes, stock or security decisions. And if your set has 100,000 items, a normal set takes a few megabytes. Use that.
 
+## The most popular ten
+
+Finding the **top K** items in a stream, such as the ten most played songs this hour, needs a count for every item if done exactly. In place of that, keep approximate counts in a count-min sketch, and a small sorted list of the current leaders. When an item's count passes the lowest in the list, it goes in. Popular items are counted accurately. Mistakes happen near the bottom, where they matter least.
+
 ```quiz
 Q: You use a Bloom filter of taken usernames. It says "probably taken". What do you do?
 - Refuse the name

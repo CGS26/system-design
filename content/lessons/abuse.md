@@ -6,6 +6,8 @@ As soon as something is on the internet, programs start testing it. Most aren't 
 
 ## Denial of service
 
+When it comes from thousands of machines at once, it's a **DDoS** attack: distributed denial of service.
+
 | Kind | How | Stopped by |
 | --- | --- | --- |
 | **Volume** | Fill your connection with junk, up to terabits a second | Only a network bigger than the attack: a CDN or your cloud provider |

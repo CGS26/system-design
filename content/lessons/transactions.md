@@ -107,6 +107,10 @@ Forcing to disk is the slow part, so databases group several commits into one. Y
 4. Use `FOR UPDATE` or a version column for "read, think, write".
 5. Use serializable where a rule spans several rows, with retries.
 
+## Lock first, or check afterwards
+
+**Pessimistic locking** takes the row before changing it, with `SELECT ... FOR UPDATE`. Others wait. It suits rows that many people fight over. **Optimistic locking** takes nothing, and checks a version number when saving. If it changed, you start again. It suits rows where clashes are rare, and it's the only sensible choice when a person is editing a form for ten minutes.
+
 ```quiz
 Q: Two doctors are on call and the rule is "at least one must be". Both go off call at the same moment, and each check sees two on call. What is this?
 - A dirty read
