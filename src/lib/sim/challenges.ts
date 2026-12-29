@@ -2,6 +2,7 @@ import { settle, initSim, step } from "./engine";
 import { GLOBAL, KINDS, makeNode as n } from "./kinds";
 import { DEFAULT_WORLD, standard } from "./world";
 import { MORE } from "./challenges-more";
+import { REAL } from "./challenges-real";
 import { LEVELS, type Level } from "@/lib/curriculum";
 import { pct } from "@/lib/format";
 import type { Graph, Kind, SimNode, Traffic } from "./types";
@@ -18,7 +19,12 @@ export interface Goal {
   regions?: boolean;
   /** Highest share of traffic the gateway may reject. */
   maxThrottled?: number;
+  /** Every confirmed write must already be on two machines. */
+  durable?: boolean;
 }
+
+/** A bad day the design must get through: some parts changed, different traffic, or both. */
+export interface Drill { name: string; ids?: string[]; set?: Pick<SimNode, "dead" | "slow">; traffic?: Partial<Traffic> }
 
 export interface Challenge {
   id: string;
@@ -31,6 +37,11 @@ export interface Challenge {
   /** Multiplies traffic for 8 seconds in every 24. */
   spike?: number;
   goal: Goal;
+  /** Parts of the brief that must stay and stay connected, besides the kinds that always do. */
+  keep?: string[];
+  drills?: Drill[];
+  /** A whole system with several problems at once. */
+  real?: boolean;
   start: Graph;
   solution: Graph;
 }
@@ -125,30 +136,33 @@ const CORE: Challenge[] = [
 ];
 
 const rank = (c: Challenge) => LEVELS.findIndex((l) => l.name === c.level);
-/** Easiest first, with the finale last. */
-export const CHALLENGES: Challenge[] = [...CORE.slice(0, -1), ...MORE].sort((a, b) => rank(a) - rank(b)).concat(CORE.slice(-1));
+/** Easiest first, then the finale, then whole systems. */
+export const CHALLENGES: Challenge[] = [...CORE.slice(0, -1), ...MORE].sort((a, b) => rank(a) - rank(b)).concat(CORE.slice(-1), REAL);
 
 /** Facts of the problem, not choices: changing these would dodge the question. */
 const GIVEN = ["share", "fanout", "rate", "slow", "region"] as const;
 const isGiven = (n: SimNode) => (["client", "external", "model", "scheduler"] as Kind[]).includes(n.kind) || (n.fanout ?? 1) > 1;
-export const fixedIds = (c: Challenge) => c.start.nodes.filter(isGiven).map((x) => x.id);
+const givenParts = (c: Challenge) => c.start.nodes.filter((x) => isGiven(x) || c.keep?.includes(x.id));
+export const fixedIds = (c: Challenge) => givenParts(c).map((x) => x.id);
 /** Names a part of the brief that the design has removed, unplugged or altered. */
 export function missingPart(g: Graph, c: Challenge): string | null {
-  for (const want of c.start.nodes.filter(isGiven)) {
+  for (const want of givenParts(c)) {
     const has = g.nodes.find((x) => x.id === want.id);
     const name = want.label ?? want.id;
     if (!has || GIVEN.some((k) => has[k] !== want[k])) return name;
     const source = want.kind === "client" || want.kind === "scheduler";
     if (!g.edges.some((e) => (source ? e.from : e.to) === want.id)) return name;
-    if ((want.fanout ?? 1) > 1 && !g.edges.some((e) => e.from === want.id && g.nodes.some((x) => x.id === e.to && x.kind === "push"))) return name;
+    if ((want.fanout ?? 1) > 1 && !g.edges.some((e) => e.from === want.id && (c.real || g.nodes.some((x) => x.id === e.to && x.kind === "push")))) return name;
   }
   return null;
 }
 
 export const spikeAt = (t: number, factor = 1) => (t % 24 >= 8 && t % 24 < 16 ? factor : 1);
 
+/** How slow a part is meant to be: as the brief has it, or not at all. */
+export const meantSlow = (id: string, c?: Challenge) => (c && givenParts(c).find((x) => x.id === id)?.slow) || undefined;
 /** Failures switched on while experimenting are not part of the design. */
-export const repaired = (g: Graph, given: string[] = []): Graph => ({ ...g, nodes: g.nodes.map((x) => ({ ...x, dead: false, slow: given.includes(x.id) ? x.slow : undefined })) });
+export const repaired = (g: Graph, c?: Challenge): Graph => ({ ...g, nodes: g.nodes.map((x) => ({ ...x, dead: false, slow: meantSlow(x.id, c) })) });
 
 export function grade(design: Graph, c: Challenge): Verdict {
   const g = standard(design);
@@ -157,6 +171,10 @@ export function grade(design: Graph, c: Challenge): Verdict {
   let worstP99 = 0;
   let worstThrottle = 0;
   let cost = 0;
+  // For whole systems, work done after the reply is watched the whole time, not just at the end.
+  const fed = (x: SimNode) => (x.kind === "model" || x.kind === "external") && g.edges.some((e) => e.to === x.id && g.nodes.some((w) => w.id === e.from && w.kind === "worker"));
+  const later = g.nodes.filter((x) => ["worker", "push", "warehouse"].includes(x.kind) || (c.real && fed(x)));
+  let lost: SimNode | undefined;
   let s = initSim(g);
   for (let i = 0; i < 800; i++) {
     s = step(g, { ...c.traffic, rps: c.traffic.rps * spikeAt(s.t, c.spike) }, s, dt);
@@ -165,6 +183,7 @@ export function grade(design: Graph, c: Challenge): Verdict {
     worstP99 = Math.max(worstP99, s.metrics.p99);
     worstThrottle = Math.max(worstThrottle, s.metrics.throttled);
     cost = Math.max(cost, s.metrics.cost);
+    if (c.real) lost ??= later.find((x) => s.nodes[x.id].in > 0 && s.nodes[x.id].ok < 0.99);
   }
   const { goal } = c;
   const checks: Check[] = [
@@ -184,7 +203,7 @@ export function grade(design: Graph, c: Challenge): Verdict {
   if (behind.length) checks.push({ label: "Queues drain between bursts", actual: "backlog keeps growing", pass: false });
 
   // Work done after the reply still has to be done.
-  const lost = g.nodes.find((x) => ["worker", "push", "warehouse"].includes(x.kind) && s.nodes[x.id].in > 0 && s.nodes[x.id].ok < 0.99);
+  lost ??= later.find((x) => s.nodes[x.id].in > 0 && s.nodes[x.id].ok < 0.99);
   if (lost) checks.push({ label: "Finishes its background work", actual: `${lost.label ?? lost.id} is losing it`, pass: false });
 
   for (const kind of goal.survive ?? []) {
@@ -210,6 +229,17 @@ export function grade(design: Graph, c: Challenge): Verdict {
     const used = DEFAULT_WORLD.regions.map((_, r) => r).filter((r) => g.nodes.some((x) => here(x, r)));
     const failed = used.find((r) => settle({ ...g, nodes: g.nodes.map((x) => (here(x, r) ? { ...x, dead: true } : x)) }, c.traffic, 30).metrics.errorRate > goal.maxError);
     checks.push({ label: "Survives losing any region", actual: used.length < 2 ? "only one region" : failed === undefined ? "yes" : `fails without region ${DEFAULT_WORLD.regions[failed]}`, pass: used.length > 1 && failed === undefined });
+  }
+  if (goal.durable) {
+    const bare = g.nodes.find((x) => (x.kind === "db" && !(x.sync && g.edges.some((e) => e.from === x.id && g.nodes.some((y) => y.id === e.to && y.kind === "replica")))) || (x.kind === "cache" && x.mode === "behind"));
+    checks.push({ label: "Confirms a write only once two machines have it", actual: bare ? `${bare.label ?? bare.id} replies too early` : "yes", pass: !bare });
+  }
+  for (const d of c.drills ?? []) {
+    const day = { ...g, nodes: g.nodes.map((x) => (d.ids?.includes(x.id) ? { ...x, ...d.set } : x)) };
+    const { errorRate, throttled } = settle(day, { ...c.traffic, ...d.traffic }, 30).metrics;
+    // Turning people away only counts against a design that has no allowance for it.
+    const bad = errorRate > goal.maxError ? `${pct(errorRate)} errors` : goal.maxThrottled === undefined && throttled > 0.01 ? `${pct(throttled)} rejected` : "";
+    checks.push({ label: d.name, actual: bad || "copes", pass: !bad });
   }
   return { pass: checks.every((k) => k.pass), checks };
 }

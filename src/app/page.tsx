@@ -6,6 +6,8 @@ import { LEVELS, TRACKS } from "@/lib/curriculum";
 import { PATHS } from "@/lib/paths";
 import { LABS } from "@/lib/labs";
 import { CHALLENGES } from "@/lib/sim/challenges";
+/** Whole systems worth showing on the front page. */
+const HARD = ["friday-night", "bank-region", "support-agents"];
 
 const WAYS = [
   { who: "I’m new to this", what: "Four weeks from what happens when a page loads to your first complete design. New words are explained as they come up.", go: "See the beginner’s path", href: "/paths/new" },
@@ -62,7 +64,7 @@ export default function Home() {
             <p className="mt-4 max-w-[42ch] text-lg opacity-80">Each one has a real problem, a limited budget and a pass mark. Rebuild it on the canvas, then run the test. It’s graded by simulation, so any design that works is right.</p>
           </div>
           <ol>
-            {CHALLENGES.filter((_, i) => i % 2 === 0).map((c) => (
+            {CHALLENGES.filter((c, i) => (c.real ? HARD.includes(c.id) : i % 3 === 0)).map((c) => (
               <li key={c.id}>
                 <Link href={`/playground?challenge=${c.id}`} className="flex min-h-14 items-center justify-between gap-4 border-b border-current/20 py-2 hover:border-current">
                   <span className="text-xl font-medium">{c.title}</span><span className="shrink-0 text-[15px] opacity-70">{c.level}</span>

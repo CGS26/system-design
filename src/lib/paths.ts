@@ -45,7 +45,7 @@ export const PATHS: Path[] = [
       { when: "Weeks 1 and 2", goal: "Why systems fail under load", steps: [...L("concurrency", "distributed-caching", "resilience", "observability"), ...lab("tail-latency", "retry-backoff", "circuit-breaker"), ...ch("retry-storm", "supplier-down")] },
       { when: "Week 3", goal: "What databases really do", steps: [...L("storage-engines", "transactions", "replication"), ...lab("lsm-tree", "isolation")] },
       { when: "Weeks 4 and 5", goal: "Agreement between machines", steps: [...L("consistency", "quorums", "consensus", "time-and-order", "distributed-transactions", "idempotency"), ...lab("raft", "commit-or-undo"), ...cs("key-value-store")] },
-      { when: "Week 6", goal: "Running it, and changing it safely", steps: [...L("delivery-pipelines", "deployments", "incidents", "multi-region", "migrations", "design-documents"), ...ch("lose-a-region"), ...iv("payments")] },
+      { when: "Week 6", goal: "Running it, and changing it safely", steps: [...L("delivery-pipelines", "deployments", "incidents", "multi-region", "migrations", "design-documents"), ...ch("lose-a-region", "bank-region", "tax-deadline"), ...iv("payments")] },
     ],
   },
   {
@@ -53,7 +53,7 @@ export const PATHS: Path[] = [
     result: "You can serve models at scale, ground them in your own data, and know when they’re wrong.", time: "Two weeks",
     stages: [
       { when: "Days 1 to 5", goal: "The system around the model", steps: [...L("ai-systems", "search", "caching", "rate-limiting"), ...lab("vector-search", "text-search"), "/playground?preset=ai-assistant"] },
-      { when: "Days 6 to 10", goal: "Making it fast and affordable", steps: [...L("model-serving", "queues", "resilience", "cost"), ...lab("queueing")] },
+      { when: "Days 6 to 10", goal: "Making it fast and affordable", steps: [...L("model-serving", "queues", "resilience", "cost"), ...lab("queueing"), ...ch("gpu-bill", "support-agents", "research-team")] },
       { when: "Days 11 to 14", goal: "Data you can trust, and people’s privacy", steps: [...L("ml-systems", "ranking-and-ads", "data-governance", "data-protection", "observability")] },
     ],
   },

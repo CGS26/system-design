@@ -21,7 +21,7 @@ export function NodeTools({ node, fixed, onChange, onDuplicate, onDelete }: { no
   const count = sized || spec.max > 1;
   return (
     <div role="toolbar" aria-label={`${node.label ?? node.id} controls`} className="flex items-center rounded-lg bg-raised p-0.5 shadow-[0_0_0_1px_var(--line),0_6px_20px_-8px_rgb(0_0_0/0.45)]">
-      {count && !fixed && (
+      {count && (
         <>
           <Tool icon="minus" label={sized ? "Smaller machine" : "Fewer copies"} disabled={sized ? at <= 0 : node.instances <= 1} onClick={() => (sized ? onChange({ size: sizes[at - 1] }) : set(node.instances - by))} />
           <span className="num min-w-9 text-center text-[15px] font-semibold" title={sized ? "Machine size" : "Copies"}>{sized ? `${node.size ?? 1}×` : node.instances}</span>

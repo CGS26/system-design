@@ -21,7 +21,7 @@ import { useSim } from "@/lib/use-sim";
 import { EMPTY, useStored } from "@/lib/store";
 import { diagnose } from "@/lib/sim/diagnose";
 import { changesDesign, clean, fromHash, isShared, linkTo, type Design } from "@/lib/sim/codec";
-import { CHALLENGES, fixedIds, grade, repaired, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
+import { CHALLENGES, fixedIds, grade, meantSlow, repaired, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
 import { KINDS, edgeProblem, makeNode } from "@/lib/sim/kinds";
 import { asChallenge, getInterview } from "@/lib/interviews";
 import { NO_SESSION, type Session } from "../interview/session";
@@ -283,7 +283,7 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
 
   const check = () => {
     if (!challenge) return;
-    const verdict = grade(repaired(graph, given), challenge);
+    const verdict = grade(repaired(graph, challenge), challenge);
     setResult({ verdict, graph });
     if (verdict.pass && !solved.includes(challenge.id)) setSolved((s) => [...s, challenge.id]);
   };
@@ -297,6 +297,8 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
   };
   const stores = (n: SimNode) => ["db", "replica", "nosql"].includes(n.kind);
   const chaos: [string, string, () => void, boolean][] = [
+    // The bad days this design will be marked on, to rehearse first.
+    ...(challenge?.drills ?? []).filter((d) => d.ids).map((d): [string, string, () => void, boolean] => [d.name, "One of the days you’ll be tested on.", () => harm((n) => d.ids!.includes(n.id), d.set!, `${d.name}.`), parts.some((n) => d.ids!.includes(n.id))]),
     ["Send a 5× spike", "Eight seconds of sudden interest.", () => setSpike(true), !spike && !challenge],
     ["Take down one part at random", "You find out which when your users do.", () => {
       const up = parts.filter((n) => !n.dead);
@@ -310,16 +312,16 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
     ["Make the databases 5× slower", "A missing index, or a backup at the wrong time.", () => harm(stores, { slow: 5 }, "Databases are running five times slower."), parts.some(stores)],
     ...(regions.length > 1 ? regions.map((r): [string, string, () => void, boolean] => [`Lose region ${regionName(graph, r)}`, "Everything in it goes dark at once.", () => harm((n) => (n.region ?? 0) === r && !["dns", "cdn", "waf", "external"].includes(n.kind), { dead: true }, `Region ${regionName(graph, r)} is gone.`), true]) : []),
   ];
-  const broken = parts.some((n) => n.dead || ((n.slow ?? 1) > 1 && !given.includes(n.id)));
+  const broken = parts.some((n) => n.dead || ((n.slow ?? 1) > 1 && n.slow !== meantSlow(n.id, challenge)));
   const repair = () => {
-    commit(repaired(graph, given));
+    commit(repaired(graph, challenge));
     setNote("Everything is back to normal.");
   };
 
   const title = mine?.name ?? challenge?.title ?? (isPreset(example) ? PRESETS[example].title : "");
   const node = selection?.type === "node" ? graph.nodes.find((n) => n.id === selection.id) : undefined;
   const findings = diagnose(graph, live, sim);
-  const at = challenge ? CHALLENGES.indexOf(challenge) : -1;
+  const set = CHALLENGES.filter((c) => c.real === challenge?.real), at = challenge ? set.indexOf(challenge) : -1;
   const down = parts.filter((n) => n.dead).length;
 
   // The first-try guide watches what happens and ticks itself off.
@@ -339,7 +341,7 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
       <header className="relative z-20 flex items-center gap-1 border-b border-line bg-panel px-3 py-1.5 lg:col-span-full lg:border-0">
         <button className="btn btn-quiet btn-sm -ml-1 mr-1 !px-2.5 max-lg:!hidden" aria-pressed={panels.left} aria-label="Parts panel" title="Parts panel  [" onClick={() => keys.current["["]()}><Icon name="left" /></button>
         {!interview && <Library solved={solved} current={savedId} />}
-        <p className="ml-2 hidden min-w-0 truncate text-[15px] sm:block"><span className="font-semibold">{title || "Untitled draft"}</span><span className="text-mute">{interview ? ", mock interview" : challenge ? `, challenge ${at + 1} of ${CHALLENGES.length}` : mine ? ", saved as you work" : ""}</span></p>
+        <p className="ml-2 hidden min-w-0 truncate text-[15px] sm:block"><span className="font-semibold">{title || "Untitled draft"}</span><span className="text-mute">{interview ? ", mock interview" : challenge ? `, ${challenge.real ? "real system" : "challenge"} ${at + 1} of ${set.length}` : mine ? ", saved as you work" : ""}</span></p>
         <span className="grow" />
         <button className="btn btn-quiet btn-sm !px-2.5" aria-label="Undo" title="Undo" onClick={() => dispatch({ type: "undo" })} disabled={!hist.past.length}><Icon name="undo" /></button>
         <button className="btn btn-quiet btn-sm !px-2.5 max-[379px]:!hidden" aria-label="Redo" title="Redo" onClick={() => dispatch({ type: "redo" })} disabled={!hist.future.length}><Icon name="redo" /></button>

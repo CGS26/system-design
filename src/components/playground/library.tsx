@@ -6,10 +6,11 @@ import { NO_DESIGNS, renameSaved, type Saved } from "@/lib/saved";
 import { useStored } from "@/lib/store";
 import { PRESETS } from "@/lib/sim/presets";
 
-type Tab = "Challenges" | "Concepts" | "Examples" | "Yours";
-const TABS: Tab[] = ["Challenges", "Concepts", "Examples", "Yours"];
+type Tab = "Challenges" | "Real systems" | "Concepts" | "Examples" | "Yours";
+const TABS: Tab[] = ["Challenges", "Real systems", "Concepts", "Examples", "Yours"];
 const ABOUT: Record<Tab, string> = {
   Challenges: "A broken system, a budget and a pass mark.",
+  "Real systems": "Several problems at once, tested on their worst days.",
   Concepts: "One idea each, wired up and ready to break.",
   Examples: "The systems from the lessons and case studies.",
   Yours: "Designs you’ve saved in this browser.",
@@ -19,8 +20,10 @@ const ABOUT: Record<Tab, string> = {
 export function Library({ solved, current }: { solved: string[]; current?: string }) {
   const box = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<Tab>("Challenges");
+  const problems = (real: boolean) => CHALLENGES.filter((c) => Boolean(c.real) === real).map((c) => ({ href: `/playground?challenge=${c.id}`, title: c.title, about: c.brief, tag: solved.includes(c.id) ? "Solved" : c.level }));
   const rows = {
-    Challenges: CHALLENGES.map((c) => ({ href: `/playground?challenge=${c.id}`, title: c.title, about: c.brief, tag: solved.includes(c.id) ? "Solved" : c.level })),
+    Challenges: problems(false),
+    "Real systems": problems(true),
     Concepts: Object.entries(CONCEPTS).map(([id, c]) => ({ href: `/playground?preset=${id}`, title: c.title, about: c.about, tag: "" })),
     Examples: Object.entries(PRESETS).filter(([id]) => !Object.hasOwn(CONCEPTS, id)).map(([id, p]) => ({ href: `/playground?preset=${id}`, title: p.title, about: "", tag: `${p.graph.nodes.length} parts` })),
     Yours: [],
@@ -36,7 +39,7 @@ export function Library({ solved, current }: { solved: string[]; current?: strin
               <h2 className="text-2xl">Open a design</h2>
               <button className="btn btn-soft btn-sm" onClick={() => box.current?.close()}>Close</button>
             </div>
-            <div className="mt-4 flex gap-1 rounded-lg bg-sunk p-1">
+            <div className="mt-4 flex flex-wrap gap-1 rounded-lg bg-sunk p-1">
               {TABS.map((t) => <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)} className={`min-h-9 grow rounded-md px-2 text-[15px] ${t === tab ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{t}</button>)}
             </div>
             <p className="mt-3 text-[15px] text-mute">{ABOUT[tab]}</p>

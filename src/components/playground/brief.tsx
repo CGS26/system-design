@@ -23,10 +23,11 @@ export function InterviewBrief({ challenge, interview, session, onUse }: { chall
 
 export function ChallengeBrief({ challenge, result, stale, onCheck, onSolution }: { challenge: Challenge; result: Verdict | null; stale: boolean; onCheck: () => void; onSolution: () => void }) {
   const [hint, setHint] = useState(false);
-  const at = CHALLENGES.indexOf(challenge), next = CHALLENGES[at + 1];
+  const set = CHALLENGES.filter((c) => c.real === challenge.real);
+  const at = set.indexOf(challenge), next = CHALLENGES[CHALLENGES.indexOf(challenge) + 1];
   return (
     <div className="space-y-4">
-      <p className="text-sm text-mute">Challenge {at + 1} of {CHALLENGES.length}, {challenge.level.toLowerCase()}</p>
+      <p className="text-sm text-mute">{challenge.real ? "Real system" : "Challenge"} {at + 1} of {set.length}, {challenge.level.toLowerCase()}</p>
       <h2 className="!mt-1 text-2xl">{challenge.title}</h2>
       <p>{challenge.brief}</p>
       <Goals challenge={challenge} result={result} />
@@ -58,7 +59,7 @@ function Goals({ challenge, result }: { challenge: Challenge; result: Verdict | 
         ))}
       </ul>
     );
-  const names: Partial<Record<Kind, string>> = { db: "database", service: "app server group", cache: "cache" };
+  const names: Partial<Record<Kind, string>> = { db: "database", service: "app server group", cache: "cache", cdn: "CDN", socket: "realtime gateway" };
   return (
     <ul className="num list-disc space-y-1 pl-5 text-[15px] marker:text-mute">
       <li>Errors under {pct(goal.maxError)}</li>
@@ -67,6 +68,8 @@ function Goals({ challenge, result }: { challenge: Challenge; result: Verdict | 
       {goal.maxThrottled !== undefined && <li>Reject under {pct(goal.maxThrottled)} of requests</li>}
       {goal.regions && <li>Survive losing any region</li>}
       {goal.survive && <li>Survive losing any {goal.survive.map((k) => names[k]).join(" or ")}</li>}
+      {goal.durable && <li>Confirm a write only once two machines have it</li>}
+      {challenge.drills?.map((d) => <li key={d.name}>Cope when: {d.name.charAt(0).toLowerCase() + d.name.slice(1)}</li>)}
     </ul>
   );
 }

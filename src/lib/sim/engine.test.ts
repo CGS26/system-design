@@ -3,7 +3,7 @@ import { initSim, settle, step } from "./engine";
 import { edgeProblem, makeNode as n } from "./kinds";
 import { PRESETS } from "./presets";
 import { breakEach, ceiling, tidy } from "./analyse";
-import { CHALLENGES, grade } from "./challenges";
+import { CHALLENGES, grade, missingPart, repaired } from "./challenges";
 import type { Graph, Traffic } from "./types";
 
 const t = (rps: number, o: Partial<Traffic> = {}): Traffic => ({ rps, read: 1, static: 0, retries: 0, ...o });
@@ -189,6 +189,46 @@ describe("newer components", () => {
       for (const x of Object.values(s.metrics)) expect(Number.isFinite(x)).toBe(true);
       expect(s.metrics.errorRate).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("real systems", () => {
+  const get = (id: string) => CHALLENGES.find((x) => x.id === id)!;
+  const change = (g: Graph, id: string, p: object): Graph => ({ ...g, nodes: g.nodes.map((x) => (x.id === id ? { ...x, ...p } : x)) });
+  it("draws only connections the canvas allows", () => {
+    for (const c of CHALLENGES.filter((x) => x.real)) for (const g of [c.start, c.solution])
+      for (const e of g.edges) expect([c.id, e, edgeProblem({ ...g, edges: g.edges.filter((x) => x !== e) }, e.from, e.to)]).toEqual([c.id, e, null]);
+  });
+  it("names only parts that exist in its bad days", () => {
+    for (const c of CHALLENGES) for (const id of [...(c.keep ?? []), ...(c.drills ?? []).flatMap((d) => d.ids ?? [])])
+      for (const g of [c.start, c.solution]) expect(g.nodes.map((n) => n.id)).toContain(id);
+  });
+  it("notices model calls lost in a burst, unless something paces them or there are enough GPUs", () => {
+    const c = get("support-agents"), g = c.solution;
+    const direct: Graph = { nodes: g.nodes.filter((x) => x.id !== "steps" && x.id !== "caller"), edges: [...g.edges.filter((e) => ![e.from, e.to].some((x) => x === "steps" || x === "caller")), { from: "agents", to: "model" }] };
+    const failed = (d: Graph) => grade(d, c).checks.filter((k) => !k.pass).map((k) => k.label);
+    expect(failed(direct)).toEqual(["Finishes its background work"]);
+    expect(failed(change(direct, "model", { instances: 40 }))).toEqual([expect.stringMatching(/^Cost/)]);
+  });
+  it("fails a mainframe fed faster than it can work", () =>
+    expect(grade(change(get("tax-deadline").solution, "filing", { instances: 3 }), get("tax-deadline")).pass).toBe(false));
+  it("fails a bank whose only spare copy is in the region it loses", () => {
+    const c = get("bank-region"), off = c.solution.nodes.filter((x) => x.id !== "copy-a");
+    const g = { nodes: off, edges: c.solution.edges.filter((e) => e.to !== "copy-a") };
+    expect(grade(g, c).checks.find((k) => k.label === "Survives losing any region")!.pass).toBe(false);
+    expect(grade(change(c.solution, "ledger", { sync: false }), c).pass).toBe(false);
+  });
+  it("needs the breaker on bad days", () => {
+    const c = get("friday-night");
+    const g = change(change(c.solution, "orders-1", { breaker: false }), "orders-2", { breaker: false });
+    expect(grade(g, c).checks.find((k) => k.label === "Card provider is down")!.pass).toBe(false);
+  });
+  it("undoes a rehearsed bad day before marking, and keeps slowness that belongs to the brief", () => {
+    const c = get("stadium-tour"), broken = change(c.solution, "payments", { slow: 20 });
+    expect(missingPart(broken, c)).toBe("payments");
+    expect(missingPart(repaired(broken, c), c)).toBeNull();
+    const s = get("supplier-down");
+    expect(repaired(change(s.start, "payments", { slow: 2 }), s).nodes.find((x) => x.id === "payments")!.slow).toBe(20);
   });
 });
 
