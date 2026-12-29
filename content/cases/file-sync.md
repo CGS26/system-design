@@ -1,8 +1,8 @@
 ---
 title: File storage and sync
 ask: Keep a folder the same on every device, even with large files and bad connections.
-level: Harder
-preset: file-sync
+level: Advanced
+kind: Productivity
 focus: Chunking, conflicts
 ---
 ## What it must do

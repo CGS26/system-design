@@ -220,6 +220,153 @@ export const PRESETS = {
       edges: edges("devices>cdn cdn>chunks cdn>lb lb>metadata metadata>file-tree metadata>files-db metadata>changes changes>notify notify>files-db"),
     },
   },
+  blog: {
+    title: "Personal blog",
+    traffic: mix(400, 0.99, 0.8),
+    graph: {
+      nodes: [n("client", "readers", 0, 0), n("cdn", "cdn", C, 0), n("service", "app", 2 * C, 0), n("db", "articles", 3 * C, 0)],
+      edges: edges("readers>cdn cdn>app app>articles"),
+    },
+  },
+  "todo-app": {
+    title: "To-do list app",
+    traffic: mix(300, 0.7, 0.1),
+    graph: {
+      nodes: [n("client", "users", 0, 0), n("service", "app", C, 0), n("db", "tasks", 2 * C, 0)],
+      edges: edges("users>app app>tasks"),
+    },
+  },
+  pastebin: {
+    title: "Text sharing site",
+    traffic: mix(500, 0.9, 0.5),
+    graph: {
+      nodes: [n("client", "users", 0, R / 2), n("service", "app", C, R / 2), n("db", "links-db", 2 * C, 0), n("blob", "texts", 2 * C, R)],
+      edges: edges("users>app app>links-db app>texts"),
+    },
+  },
+  poll: {
+    title: "Live poll",
+    traffic: mix(2_000, 0.3, 0),
+    graph: {
+      nodes: [
+        n("client", "viewers", 0, R / 2), n("lb", "lb", C, R / 2), n("service", "app", 2 * C, R / 2, { instances: 4 }),
+        n("cache", "totals", 3 * C, 0, { hit: 0.98 }), n("queue", "votes", 3 * C, R), n("worker", "counters", 4 * C, R, { instances: 4 }), n("db", "votes-db", 4 * C, 0),
+      ],
+      edges: edges("viewers>lb lb>app app>totals app>votes app>votes-db votes>counters counters>votes-db"),
+    },
+  },
+  "photo-gallery": {
+    title: "Photo gallery",
+    traffic: mix(3_000, 0.97, 0.9),
+    graph: {
+      nodes: [
+        n("client", "phones", 0, R), n("cdn", "cdn", C, R), n("service", "app", 2 * C, 0, { instances: 2 }), n("blob", "photos", 2 * C, 2 * R),
+        n("db", "albums-db", 3 * C, 0), n("queue", "uploads", 3 * C, R), n("worker", "resize", 3 * C, 2 * R),
+      ],
+      edges: edges("phones>cdn cdn>app cdn>photos app>albums-db app>uploads uploads>resize resize>photos"),
+    },
+  },
+  "weather-app": {
+    title: "Weather app",
+    traffic: mix(1_500, 1, 0.2),
+    graph: {
+      nodes: [
+        n("client", "users", 0, R / 2), n("lb", "lb", C, R / 2), n("service", "app", 2 * C, R / 2, { instances: 3 }),
+        n("cache", "forecasts", 3 * C, 0, { hit: 0.98 }), n("db", "provider", 3 * C, R),
+      ],
+      edges: edges("users>lb lb>app app>forecasts app>provider"),
+    },
+  },
+  "small-shop": {
+    title: "Small online shop",
+    traffic: mix(500, 0.95, 0.5),
+    graph: {
+      nodes: [
+        n("client", "shoppers", 0, R / 2), n("cdn", "cdn", C, R / 2), n("service", "shop", 2 * C, R / 2, { instances: 2 }),
+        n("cache", "products", 3 * C, 0), n("db", "orders-db", 3 * C, R), n("replica", "standby", 4 * C, R),
+      ],
+      edges: edges("shoppers>cdn cdn>shop shop>products shop>orders-db orders-db>standby"),
+    },
+  },
+  notifications: {
+    title: "Notification system",
+    traffic: mix(4_000, 0.1, 0),
+    graph: {
+      nodes: [
+        n("client", "services", 0, R), n("gateway", "gateway", C, R, { limit: 8_000 }), n("service", "notify-api", 2 * C, R, { instances: 6 }), n("cache", "choices", 2 * C, 0),
+        n("queue", "urgent", 3 * C, 0), n("queue", "bulk", 3 * C, 2 * R), n("worker", "urgent-send", 4 * C, 0, { instances: 5 }), n("worker", "bulk-send", 4 * C, 2 * R, { instances: 5 }),
+        n("db", "sent-log", 4 * C, R, { size: 4 }),
+      ],
+      edges: edges("services>gateway gateway>notify-api notify-api>choices notify-api>urgent notify-api>bulk notify-api>sent-log urgent>urgent-send bulk>bulk-send urgent-send>sent-log bulk-send>sent-log"),
+    },
+  },
+  leaderboard: {
+    title: "Game leaderboard",
+    traffic: mix(8_000, 0.6, 0),
+    graph: {
+      nodes: [
+        n("client", "players", 0, R / 2), n("lb", "lb", C, R / 2), n("service", "scores", 2 * C, R / 2, { instances: 12 }),
+        n("cache", "rankings", 3 * C, 0, { hit: 0.98 }), n("queue", "results", 3 * C, R), n("worker", "recorder", 4 * C, R, { instances: 9 }), n("db", "games-db", 4 * C, 0, { size: 2 }),
+      ],
+      edges: edges("players>lb lb>scores scores>rankings scores>results scores>games-db results>recorder recorder>games-db recorder>rankings"),
+    },
+  },
+  "web-crawler": {
+    title: "Web crawler",
+    traffic: mix(1_500, 0, 0),
+    graph: {
+      nodes: [
+        n("client", "new-links", 0, R), n("service", "scheduler", C, R, { instances: 3 }), n("queue", "frontier", 2 * C, R), n("worker", "fetchers", 3 * C, R, { instances: 5 }),
+        n("cache", "seen", 4 * C, 0), n("db", "records", 4 * C, R), n("blob", "pages", 4 * C, 2 * R),
+      ],
+      edges: edges("new-links>scheduler scheduler>frontier frontier>fetchers fetchers>seen fetchers>records fetchers>pages"),
+    },
+  },
+  "collaborative-editor": {
+    title: "Collaborative editor",
+    traffic: mix(6_000, 0.3, 0),
+    graph: {
+      nodes: [
+        n("client", "editors", 0, R), n("lb", "lb", C, R), n("service", "doc-servers", 2 * C, R, { instances: 9 }), n("cache", "live-docs", 3 * C, 0),
+        n("db", "ops-a", 3 * C, R, { size: 2 }), n("db", "ops-b", 3 * C, 2 * R, { size: 2 }),
+      ],
+      edges: edges("editors>lb lb>doc-servers doc-servers>live-docs doc-servers>ops-a doc-servers>ops-b"),
+    },
+  },
+  "metrics-platform": {
+    title: "Metrics and alerting",
+    traffic: mix(30_000, 0.02, 0),
+    graph: {
+      nodes: [
+        n("client", "servers", 0, R), n("lb", "lb", C, R), n("service", "collectors", 2 * C, R, { instances: 45 }), n("cache", "recent", 2 * C, 0),
+        n("queue", "stream", 3 * C, R), n("worker", "writers-1", 3 * C, 0, { instances: 40 }), n("worker", "writers-2", 3 * C, 2 * R, { instances: 40 }),
+        n("db", "series-a", 4 * C, 0, { size: 8 }), n("db", "series-b", 4 * C, R, { size: 8 }), n("db", "series-c", 4 * C, 2 * R, { size: 8 }),
+      ],
+      edges: edges("servers>lb lb>collectors collectors>recent collectors>stream collectors>series-b stream>writers-1 stream>writers-2 writers-1>series-a writers-1>series-b writers-1>series-c writers-2>series-a writers-2>series-b writers-2>series-c"),
+    },
+  },
+  "stock-exchange": {
+    title: "Stock exchange",
+    traffic: mix(5_000, 0.5, 0),
+    graph: {
+      nodes: [
+        n("client", "traders", 0, R), n("gateway", "risk-checks", C, R, { limit: 9_000 }), n("service", "order-entry", 2 * C, R, { instances: 8 }), n("cache", "prices", 3 * C, 0, { hit: 0.98 }),
+        n("queue", "sequencer", 3 * C, 2 * R), n("worker", "matching", 4 * C, 2 * R, { instances: 7 }), n("db", "ledger", 4 * C, R, { size: 2 }),
+      ],
+      edges: edges("traders>risk-checks risk-checks>order-entry order-entry>prices order-entry>sequencer order-entry>ledger sequencer>matching matching>ledger matching>prices"),
+    },
+  },
+  "key-value-store": {
+    title: "Distributed key-value store",
+    traffic: mix(20_000, 0.8, 0),
+    graph: {
+      nodes: [
+        n("client", "clients", 0, R), n("lb", "lb", C, R), n("service", "router", 2 * C, R, { instances: 30 }),
+        n("db", "node-a", 3 * C, 0, { size: 4 }), n("db", "node-b", 3 * C, R, { size: 4 }), n("db", "node-c", 3 * C, 2 * R, { size: 4 }),
+      ],
+      edges: edges("clients>lb lb>router router>node-a router>node-b router>node-c"),
+    },
+  },
 } satisfies Record<string, Preset>;
 
 export type PresetId = keyof typeof PRESETS;

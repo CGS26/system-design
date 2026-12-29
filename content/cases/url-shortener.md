@@ -1,8 +1,8 @@
 ---
 title: URL shortener
 ask: Turn long links into short ones and redirect people quickly, billions of times a month.
-level: Good first case
-preset: url-shortener
+level: Beginner
+kind: Content
 focus: Unique IDs, caching
 ---
 ## What it must do

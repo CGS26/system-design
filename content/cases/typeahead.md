@@ -1,8 +1,8 @@
 ---
 title: Search autocomplete
 ask: Suggest useful completions with every keystroke, faster than people type.
-level: Classic
-preset: typeahead
+level: Intermediate
+kind: Search
 focus: Precomputing, tries
 ---
 ## What it must do

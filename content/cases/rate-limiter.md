@@ -1,8 +1,8 @@
 ---
 title: Distributed rate limiter
 ask: Enforce one limit per customer across dozens of servers, adding almost no delay.
-level: Good first case
-preset: rate-limited
+level: Intermediate
+kind: Infrastructure
 focus: Shared state, failure modes
 ---
 ## What it must do

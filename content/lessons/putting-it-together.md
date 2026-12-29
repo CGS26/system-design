@@ -45,6 +45,82 @@ Each row fixes the problem in front of it. Nobody starts at the bottom.
 
 Now try [the big one](/playground?challenge=the-big-one), then a [timed interview](/practice).
 
+## A full walk through
+
+*"Design a service where people share photos with followers."*
+
+**Narrow (5 minutes).** Post a photo, follow someone, see a feed. Leave out messages, stories and search. Targets: feed in 300 ms at p99, a posted photo is never lost, new posts may take a few seconds to appear.
+
+**Size (5 minutes).** 10 million daily users. 60 views and 2 uploads each. About 21,000 requests a second at peak, 97% reads. 30 TB of photos a day.
+
+**Edges (5 minutes).**
+
+```http
+POST /photos            → an upload address, then the photo's ID
+POST /follows           { "user": "u_9" }
+GET  /feed?cursor=…     → photos, newest first
+```
+
+Tables: `users`, `follows(follower, followee)`, `photos(id, owner, created, path)`.
+
+**Simplest version (5 minutes).** App servers, one database, an object store with a CDN. The feed is a query over the people you follow. Trace an upload, then a feed.
+
+**Break it (15 minutes).**
+
+- *The feed query is the first to fail.* It joins hundreds of accounts on every view. So build each feed in advance: when someone posts, a worker adds the photo's ID to each follower's list in a cache.
+- *Someone has 50 million followers.* Don't copy theirs. Merge them in when reading.
+- *The database fills with follows and photos.* Shard by user.
+- *Resizing slows uploads.* Move it to a queue.
+
+**Kill things (5 minutes).** Cache lost: feeds rebuild from the database, slowly, so limit how many at once. Workers down: new posts appear late. One shard down: its users can't post.
+
+**Trades (2 minutes).** We store each post's ID many times to make reading quick, and accept a few seconds' delay.
+
+Notice how each part appears because something specific broke. The [news feed case](/cases/news-feed) goes further.
+
+## Questions you'll be asked, and what they want
+
+| Question | They want to hear |
+| --- | --- |
+| "What if traffic grows ten times?" | Which part fails first, with a number |
+| "What if this dies?" | What the user sees, and how you recover |
+| "Why not use X?" | A fair comparison, not a defence |
+| "How would you know it's broken?" | Two or three specific measures and an alert |
+| "How do you ship this?" | Steps that can be reversed |
+| "What would you do differently with more time?" | Self-awareness about the weak spot |
+
+## Writing it down at work
+
+An interview ends in 45 minutes. At work, the result is a **design document**. A structure that works:
+
+1. **Problem**, and why now
+2. **Goals and non-goals**
+3. **Proposed design**, with one diagram
+4. **Alternatives**, and why not
+5. **Risks and open questions**
+6. **Rollout, measurement and rollback**
+
+Two to six pages. The section people read most closely is *alternatives*, because it shows whether you looked.
+
+## A checklist before you say "done"
+
+- Each number has a source or a stated assumption
+- The busiest path fits in the time budget
+- No single failure stops everything, or you've said why that's acceptable
+- Every remote call has a timeout
+- Anything that can be sent twice is safe to receive twice
+- Each piece of data has one owner
+- You know who can see what, and check it
+- There's a way to notice, and a way to go back
+- You know roughly what it costs each month
+- You could explain it to a new colleague in five minutes
+
+## How to keep getting better
+
+- Take a product you use, and design it for 20 minutes. Then compare with a [case study](/cases).
+- Read public incident reports. They show what designs do on their worst day.
+- When you meet a system at work, ask why it is as it is. There's usually a reason, and sometimes it's no longer true.
+
 ```quiz
 Q: What most often separates strong answers from average ones?
 - Knowing more products

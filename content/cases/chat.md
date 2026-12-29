@@ -1,8 +1,8 @@
 ---
 title: Chat
 ask: Deliver messages between people in real time, in order, without losing any.
-level: Classic
-preset: chat
+level: Intermediate
+kind: Messaging
 focus: Connections, ordering
 ---
 ## What it must do

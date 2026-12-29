@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { NAV } from "@/lib/nav";
-import { Palette, type SearchItem } from "./palette";
+import { NAV, NAV_ALL } from "@/lib/nav";
+import { Palette } from "./palette";
 
 export function Mark({ size = 24 }: { size?: number }) {
   return (
@@ -29,7 +29,7 @@ function ThemeButton() {
   );
 }
 
-export function Header({ items }: { items: SearchItem[] }) {
+export function Header() {
   const path = usePathname();
   const [search, setSearch] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -65,14 +65,14 @@ export function Header({ items }: { items: SearchItem[] }) {
               <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden><path d="M3 6.500h14M3 13.500h14" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" /></svg>
             </summary>
             <nav aria-label="Main" className="absolute inset-x-0 top-15 border-b border-line bg-bg px-5 pb-4">
-              {NAV.map(([label, href]) => (
+              {NAV_ALL.map(([label, href]) => (
                 <Link key={href} href={href} onClick={() => menu.current?.removeAttribute("open")} className={`flex min-h-12 items-center border-b border-line text-lg last:border-0 ${here(href) ? "font-semibold" : ""}`}>{label}</Link>
               ))}
             </nav>
           </details>
         </div>
       </div>
-      {search && <Palette items={items} onClose={() => setSearch(false)} />}
+      {search && <Palette onClose={() => setSearch(false)} />}
     </header>
   );
 }

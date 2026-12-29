@@ -1,8 +1,8 @@
 ---
 title: News feed
 ask: Show each person recent posts from everyone they follow, in under 200 ms.
-level: Classic
-preset: news-feed
+level: Intermediate
+kind: Social
 focus: Fan-out, hot keys
 ---
 ## What it must do

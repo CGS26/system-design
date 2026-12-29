@@ -70,7 +70,7 @@ export function Flashcards() {
 
 const PHASES = [["Requirements", 5, "What must it do? For how many people? What can we leave out?"], ["Estimates", 5, "Requests, storage, bandwidth. Is it read or write heavy?"], ["API and data", 5, "One call per feature. Tables and the key you look them up by."], ["Main design", 10, "The simplest design that works. Trace one read and one write."], ["Deep dive", 15, "The hardest one or two parts. Compare options, then choose."], ["Wrap up", 5, "What fails first? What would you measure? What's next?"]] as const;
 
-export function MockInterview({ prompts }: { prompts: { slug: string; title: string; ask: string }[] }) {
+export function MockInterview({ prompts }: { prompts: { slug: string; title: string; ask: string; level: string }[] }) {
   const [pick, setPick] = useState(0);
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [left, setLeft] = useState(45 * 60);
@@ -91,7 +91,7 @@ export function MockInterview({ prompts }: { prompts: { slug: string; title: str
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
       <div>
         <label htmlFor="prompt" className="text-[15px]">Question</label>
-        <select id="prompt" className="field mt-1" value={pick} onChange={(e) => setPick(+e.target.value)}>{prompts.map((x, i) => <option key={x.slug} value={i}>{x.title}</option>)}</select>
+        <select id="prompt" className="field mt-1" value={pick} onChange={(e) => setPick(+e.target.value)}>{[...new Set(prompts.map((x) => x.level))].map((l) => <optgroup key={l} label={l}>{prompts.map((x, i) => x.level === l && <option key={x.slug} value={i}>{x.title}</option>)}</optgroup>)}</select>
         <p className="mt-4 text-lg">{p.ask}</p>
         <p className="num mt-7 text-6xl font-semibold tracking-tight" role="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>
         <div className="mt-4 flex flex-wrap gap-2">

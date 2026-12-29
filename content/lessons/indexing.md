@@ -33,10 +33,78 @@ An LSM tree needs a quick way to skip files that can't contain a key. It uses a 
 
 `LIKE '%shoes%'` can't use an ordinary index. A search engine keeps an **inverted index**: for each word, the list of documents containing it. Keep the database as the source of truth and feed the search index from its changes.
 
+## How a B-tree works
+
+Data is kept in **pages**, usually 8 or 16 KB. The top page holds ranges and pointers to pages below, and so on down to **leaves**, which hold the values in order. Each page points to several hundred others, so four levels cover billions of rows.
+
+```text
+                [ 500 | 1000 ]
+          /           |           \
+   [100|300]      [650|800]     [1200|1500]
+    /  |  \        /  |  \        /  |  \
+  sorted leaves, linked left to right
+```
+
+The top levels stay in memory, so a lookup is usually one or two disk reads. Because leaves are linked, a range such as "all orders in March" is one lookup and then a walk sideways.
+
+## Clustered and secondary
+
+In a **clustered** index, the leaves *are* the rows. A table can have one, normally the primary key. MySQL works this way. A **secondary** index holds the indexed columns plus a pointer to the row, so using it takes a second step.
+
+This is why random primary keys hurt in MySQL. New rows land all over the tree, so pages split and little stays in memory. Keys that roughly increase, such as [UUID v7](/learn/time-and-order), avoid it.
+
+## Kinds of index
+
+| Type | Good for |
+| --- | --- |
+| B-tree | Equality, ranges, sorting. The default |
+| Hash | Equality only |
+| **Partial** | Only some rows, as in `WHERE status = 'open'`. Small and quick |
+| **Expression** | A computed value, as in `lower(email)` |
+| Inverted (GIN) | Words, arrays, JSON |
+| Spatial (GiST, R-tree) | Points and shapes |
+| Bitmap | Columns with few values, in analytics |
+| BRIN | Huge tables in natural order, such as logs. Tiny |
+
+## Why the database ignores your index
+
+- The column is wrapped in a function: `WHERE date(created) = …`. Rewrite it as a range.
+- Types don't match, so each value has to be converted.
+- The query matches a large part of the table. Reading it all in order is cheaper.
+- `LIKE '%shoe'` starts with a wildcard.
+- The statistics are old. Run `ANALYZE`.
+
+## Reading a query plan
+
+```sql
+EXPLAIN ANALYZE SELECT * FROM orders WHERE user_id = 7 ORDER BY created DESC LIMIT 20;
+```
+
+Look for three things:
+
+1. **Seq Scan** on a large table, where you expected an index.
+2. **Estimated rows far from actual rows.** The planner is guessing badly and may choose the wrong join.
+3. **Rows Removed by Filter.** A large number means reading a lot to keep a little.
+
+## The N+1 problem
+
+The slowest "query" is often a loop. Load 50 posts, then load each author separately, and you've made 51 trips. ORMs do this quietly. Use a join, or one `WHERE id IN (…)`.
+
+## What indexes cost
+
+Each one takes disk and memory and slows every write. Look for unused ones now and then and remove them. Build new ones without blocking the table: `CREATE INDEX CONCURRENTLY` in PostgreSQL.
+
+For the machinery underneath, see [storage engines](/learn/storage-engines). For text, see [search](/learn/search).
+
 ```quiz
 Q: Which index best serves: WHERE user_id = 7 AND created > '2026-01-01' ORDER BY created?
 - (created, user_id)
 * (user_id, created)
 - (user_id) and (created) separately
 > Equality first, then range. The matching rows sit together, already in order.
+Q: WHERE lower(email) = 'ana@example.com' is slow despite an index on email. Why?
+- The index is broken
+* The index holds email, not lower(email)
+- Text can't be indexed
+> The function makes the sorted order useless. Create an index on the expression lower(email).
 ```

@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { Hero } from "@/components/hero";
 import { LatencyBars } from "@/components/latency-bars";
-import { DoneMark } from "@/components/progress";
-import { allCases, allLessons, getLesson } from "@/lib/content";
-import { TRACKS } from "@/lib/curriculum";
+import { allCases, allLessons, slugify } from "@/lib/content";
+import { LEVELS, TRACKS } from "@/lib/curriculum";
 import { LABS } from "@/lib/labs";
 import { CHALLENGES } from "@/lib/sim/challenges";
 
 const WAYS = [
-  { who: "I’m new to this", what: "Start with how a request travels and why systems slow down. Each lesson takes a few minutes.", go: "Begin at lesson one", href: "/learn/thinking-in-systems" },
+  { who: "I’m new to this", what: "Start with everyday products, such as a blog and a to-do app. New words are explained as they come up.", go: "Design your first system", href: "/cases/blog" },
   { who: "I have an interview", what: "Learn the method, work through the classic questions, then answer one against the clock.", go: "Open the interview timer", href: "/practice#interview" },
   { who: "I build things already", what: "Skip the reading. Fix eight broken architectures, each with a budget and a pass mark.", go: "Take a hard challenge", href: "/playground?challenge=retry-storm" },
 ];
@@ -39,6 +38,21 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="wrap py-16 sm:py-24">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="max-w-[24ch] text-[clamp(28px,3.6vw,44px)]">{allCases().length} real systems, from a first blog to a stock exchange</h2>
+          <Link href="/cases" className="link font-medium">Browse them all</Link>
+        </div>
+        <div className="mt-9 grid gap-x-12 gap-y-10 md:grid-cols-3">
+          {LEVELS.map((l) => (
+            <div key={l.name}>
+              <h3 className="border-b-2 border-ink pb-2 text-xl">{l.name}</h3>
+              <ul>{allCases().filter((c) => c.level === l.name).map((c) => <li key={c.slug}><Link href={`/cases/${c.slug}`} className="flex min-h-11 items-center justify-between gap-3 border-b border-line py-1.5 text-[15px] hover:border-ink">{c.title}<span className="shrink-0 text-sm text-mute">{c.kind}</span></Link></li>)}</ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="bg-inv text-inv-ink">
         <div className="wrap grid gap-x-16 gap-y-10 py-16 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
           <div>
@@ -64,23 +78,20 @@ export default function Home() {
         </div>
         <div className="mt-9 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           {TRACKS.map((t) => (
-            <div key={t.title}>
-              <h3 className="border-b-2 border-ink pb-2 text-xl">{t.title}</h3>
-              <ul>{t.lessons.map((s) => <li key={s}><Link href={`/learn/${s}`} className="flex min-h-11 items-center justify-between gap-3 border-b border-line text-[15px] hover:border-ink">{getLesson(s)!.title}<DoneMark slug={s} /></Link></li>)}</ul>
-            </div>
+            <Link key={t.title} href={`/learn#${slugify(t.title)}`} className="flex flex-col border-t-2 border-ink pt-4 hover:border-load">
+              <h3 className="text-xl">{t.title}</h3>
+              <p className="mb-3 mt-1.5 text-[15px] text-mute">{t.about}</p>
+              <p className="num mt-auto text-[15px]">{t.lessons.length} lessons, {t.level.toLowerCase()}</p>
+            </Link>
           ))}
         </div>
       </section>
 
       <section className="border-y border-line bg-panel">
-        <div className="wrap grid gap-x-16 gap-y-10 py-16 sm:py-24 lg:grid-cols-2">
+        <div className="wrap py-16 sm:py-24">
           <div>
             <h2 className="text-[clamp(28px,3.6vw,44px)]">Labs for the ideas that don’t click on paper</h2>
-            <ul className="mt-6">{LABS.map((l) => <li key={l.slug}><Link href={`/labs/${l.slug}`} className="block border-b border-line py-3 hover:border-ink"><span className="font-medium">{l.title}</span><span className="block text-[15px] text-mute">{l.ask}</span></Link></li>)}</ul>
-          </div>
-          <div>
-            <h2 className="text-[clamp(28px,3.6vw,44px)]">Case studies that show their working</h2>
-            <ul className="mt-6">{allCases().map((c) => <li key={c.slug}><Link href={`/cases/${c.slug}`} className="flex min-h-13 items-center justify-between gap-4 border-b border-line py-2 hover:border-ink"><span className="font-medium">{c.title}</span><span className="text-right text-[15px] text-mute">{c.focus}</span></Link></li>)}</ul>
+            <ul className="mt-6 grid gap-x-12 md:grid-cols-2">{LABS.map((l) => <li key={l.slug}><Link href={`/labs/${l.slug}`} className="block border-b border-line py-3 hover:border-ink"><span className="font-medium">{l.title}</span><span className="block text-[15px] text-mute">{l.ask}</span></Link></li>)}</ul>
           </div>
         </div>
       </section>

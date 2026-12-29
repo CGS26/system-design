@@ -1,16 +1,37 @@
 export const TRACKS = [
-  { title: "Foundations", about: "How to reason about load, delay and failure before you draw a single box.",
-    lessons: ["thinking-in-systems", "request-journey", "latency-and-throughput", "estimation", "scaling", "availability"] },
-  { title: "Handling traffic", about: "Everything between your users and your code.",
-    lessons: ["load-balancing", "caching", "cdn", "api-design", "realtime", "rate-limiting"] },
-  { title: "Storing data", about: "Where it lives, how you find it, and what to do when it no longer fits.",
-    lessons: ["choosing-a-database", "indexing", "transactions", "replication", "sharding", "consistent-hashing"] },
-  { title: "Agreeing across machines", about: "What changes when no single computer knows the truth.",
-    lessons: ["consistency", "quorums", "consensus", "time-and-order", "distributed-transactions", "idempotency"] },
-  { title: "Working in the background", about: "Queues, streams and splitting a system into parts.",
-    lessons: ["queues", "event-streams", "microservices"] },
-  { title: "Running it for real", about: "Keeping it up, knowing when it isn't, and changing it safely.",
-    lessons: ["resilience", "observability", "deployments", "security", "multi-region", "putting-it-together"] },
+  { title: "Foundations", level: "Beginner", about: "How to reason about load, delay and failure before you draw a single box.",
+    lessons: ["thinking-in-systems", "request-journey", "inside-a-server", "latency-and-throughput", "estimation", "scaling", "availability"] },
+  { title: "Networks and APIs", level: "Beginner", about: "How machines find each other, talk, and agree on what the words mean.",
+    lessons: ["networking", "dns", "api-design", "api-styles", "realtime", "proxies"] },
+  { title: "Handling traffic", level: "Beginner", about: "Everything between your users and your code.",
+    lessons: ["load-balancing", "caching", "distributed-caching", "cdn", "rate-limiting"] },
+  { title: "Storing data", level: "Intermediate", about: "Where it lives, how you find it, and what to do when it no longer fits.",
+    lessons: ["choosing-a-database", "data-modeling", "indexing", "transactions", "nosql", "object-storage", "replication", "sharding", "consistent-hashing"] },
+  { title: "Data with special needs", level: "Intermediate", about: "Text, maps, reports and huge counts, plus what a database does inside.",
+    lessons: ["storage-engines", "search", "geospatial", "probabilistic", "analytics"] },
+  { title: "Background work", level: "Intermediate", about: "Queues, streams and jobs: the work that can wait, done reliably.",
+    lessons: ["queues", "event-streams", "event-driven", "batch-and-stream", "job-scheduling"] },
+  { title: "Shaping the software", level: "Intermediate", about: "Where to draw the lines inside a system, and what to run it on.",
+    lessons: ["microservices", "architecture-patterns", "containers", "serverless", "multi-tenancy"] },
+  { title: "Agreeing across machines", level: "Advanced", about: "What changes when no single computer knows the truth.",
+    lessons: ["consistency", "quorums", "consensus", "time-and-order", "membership", "distributed-locks", "conflict-resolution", "distributed-transactions", "idempotency"] },
+  { title: "Security and privacy", level: "Intermediate", about: "Who gets in, what they may do, and what happens when someone breaks the rules.",
+    lessons: ["security", "identity", "data-protection", "abuse"] },
+  { title: "Running it for real", level: "Advanced", about: "Keeping it up, knowing when it isn't, and changing it safely.",
+    lessons: ["resilience", "observability", "deployments", "testing", "performance", "incidents", "disaster-recovery", "multi-region", "migrations", "cost"] },
+  { title: "AI and the big picture", level: "Advanced", about: "Systems built around models, then a method that pulls the whole course together.",
+    lessons: ["ml-systems", "ai-systems", "putting-it-together"] },
 ] as const;
 export const LESSON_ORDER: string[] = TRACKS.flatMap((t) => [...t.lessons]);
-export const CASE_ORDER = ["url-shortener", "rate-limiter", "news-feed", "chat", "video", "typeahead", "ticketing", "payments", "ride-hailing", "file-sync"];
+/** Easiest first. Each case's own front matter says which level it belongs to. */
+export const CASE_ORDER = [
+  "blog", "todo-app", "url-shortener", "pastebin", "weather-app", "photo-gallery", "small-shop", "poll",
+  "rate-limiter", "leaderboard", "typeahead", "notifications", "news-feed", "chat", "video", "web-crawler",
+  "file-sync", "ticketing", "payments", "ride-hailing", "collaborative-editor", "metrics-platform", "key-value-store", "stock-exchange",
+];
+export const LEVELS = [
+  { name: "Beginner", about: "Everyday products on one or two servers. New words are explained as they come up." },
+  { name: "Intermediate", about: "Millions of users, one hard idea at a time: caches, queues, rankings, live connections." },
+  { name: "Advanced", about: "Money, ordering, conflicts and scale, where the easy answers stop working." },
+] as const;
+export type Level = (typeof LEVELS)[number]["name"];

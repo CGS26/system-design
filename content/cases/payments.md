@@ -1,8 +1,8 @@
 ---
 title: Payments
 ask: Move money exactly once, keep perfect records, and cope with a provider that doesn't answer.
-level: Harder
-preset: payments
+level: Advanced
+kind: Money
 focus: Idempotency, ledgers
 ---
 ## What it must do

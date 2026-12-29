@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LatencyBars } from "@/components/latency-bars";
 import { PageHead } from "@/components/page-head";
 import { PrintButton } from "@/components/print-button";
@@ -7,7 +8,7 @@ export const metadata: Metadata = { title: "Cheat sheet", description: "Latency 
 export default function Page() {
   return (
     <main id="main" className="wrap pb-20">
-      <PageHead title="Cheat sheet"><p>The numbers, choices and patterns worth keeping within reach.</p></PageHead>
+      <PageHead title="Cheat sheet"><p>The numbers, choices and patterns worth keeping within reach. For the meaning of a word, see the <Link href="/glossary" className="link text-ink">glossary</Link>.</p></PageHead>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1"><PrintButton /><nav aria-label="Sections" className="no-print flex flex-wrap gap-x-5">{SHEETS.map((s) => <a key={s.id} href={`#${s.id}`} className="link inline-flex min-h-10 items-center text-[15px]">{s.title}</a>)}<a href="#formulas" className="link inline-flex min-h-10 items-center text-[15px]">Formulas</a></nav></div>
       <div className="mt-14 space-y-16">
         {SHEETS.map((s) => (

@@ -1,5 +1,6 @@
 import { settle, initSim, step } from "./engine";
 import { makeNode as n } from "./kinds";
+import type { Level } from "@/lib/curriculum";
 import { pct } from "@/lib/format";
 import type { Graph, Kind, Traffic } from "./types";
 
@@ -16,7 +17,7 @@ export interface Goal {
 export interface Challenge {
   id: string;
   title: string;
-  level: "Warm-up" | "Core" | "Hard";
+  level: Level;
   brief: string;
   hint: string;
   lesson: string;
@@ -38,7 +39,7 @@ const users = (y = R) => n("client", "users", 0, y);
 
 export const CHALLENGES: Challenge[] = [
   {
-    id: "first-thousand", title: "Your first real traffic", level: "Warm-up", lesson: "scaling",
+    id: "first-thousand", title: "Your first real traffic", level: "Beginner", lesson: "scaling",
     brief: "You launched on one server. A post about you just hit the front page and 3,000 requests a second are arriving. Keep the site up.",
     hint: "One app server handles about 1,000 requests a second. The database is fine. Which box is orange?",
     traffic: { rps: 3_000, read: 0.95, static: 0.2, retries: 0 },
@@ -47,7 +48,7 @@ export const CHALLENGES: Challenge[] = [
     solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 5 }), n("db", "db", 3 * C, R)], edges: edges("users>lb lb>app app>db") },
   },
   {
-    id: "hot-reads", title: "The database is melting", level: "Warm-up", lesson: "caching",
+    id: "hot-reads", title: "The database is melting", level: "Beginner", lesson: "caching",
     brief: "Traffic is 95% reads and the same few thousand rows are read again and again. The database can't keep up, and a bigger one breaks the budget.",
     hint: "Reads that never reach the database cost it nothing.",
     traffic: { rps: 14_000, read: 0.95, static: 0.1, retries: 0 },
@@ -56,7 +57,7 @@ export const CHALLENGES: Challenge[] = [
     solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 18 }), n("cache", "cache", 3 * C, 0), n("db", "db", 3 * C, R)], edges: edges("users>lb lb>app app>cache app>db") },
   },
   {
-    id: "static-flood", title: "Launch day in every timezone", level: "Core", lesson: "cdn",
+    id: "static-flood", title: "Launch day in every timezone", level: "Intermediate", lesson: "cdn",
     brief: "Your new landing page is mostly images and scripts, and 60,000 requests a second want them. Your app servers are busy handing out the same logo.",
     hint: "Static files don't need your code at all. Serve them before they reach it.",
     traffic: { rps: 60_000, read: 0.99, static: 0.9, retries: 0 },
@@ -65,7 +66,7 @@ export const CHALLENGES: Challenge[] = [
     solution: { nodes: [users(), n("cdn", "cdn", C, R), n("lb", "lb", 2 * C, 0), n("blob", "files", 2 * C, 2 * R), n("service", "app", 3 * C, 0, { instances: 14 }), n("db", "db", 4 * C, 0, { size: 2 })], edges: edges("users>cdn cdn>lb cdn>files lb>app app>db") },
   },
   {
-    id: "no-spof", title: "Pull the plug", level: "Core", lesson: "replication",
+    id: "no-spof", title: "Pull the plug", level: "Intermediate", lesson: "replication",
     brief: "We will take down every app server group and the primary database, one at a time. Users should barely notice.",
     hint: "Two of everything that can die. A replica connected to the primary is promoted when the primary goes down.",
     traffic: { rps: 2_000, read: 0.8, static: 0.1, retries: 1 },
@@ -74,7 +75,7 @@ export const CHALLENGES: Challenge[] = [
     solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app-1", 2 * C, 0, { instances: 3 }), n("service", "app-2", 2 * C, 2 * R, { instances: 3 }), n("db", "primary", 3 * C, 0), n("replica", "standby", 3 * C, 2 * R)], edges: edges("users>lb lb>app-1 lb>app-2 app-1>primary app-2>primary app-1>standby app-2>standby primary>standby") },
   },
   {
-    id: "write-spikes", title: "Flash sale", level: "Core", lesson: "queues",
+    id: "write-spikes", title: "Flash sale", level: "Intermediate", lesson: "queues",
     brief: "Orders arrive in bursts: fourteen times normal traffic for eight seconds, then quiet. Sizing the database for the peak would cost more than you make.",
     hint: "The average is affordable. Something needs to hold the burst until the workers catch up.",
     traffic: { rps: 420, read: 0.3, static: 0, retries: 0 }, spike: 14,
@@ -83,7 +84,7 @@ export const CHALLENGES: Challenge[] = [
     solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 7 }), n("queue", "orders", 3 * C, 0), n("worker", "workers", 4 * C, 0, { instances: 4 }), n("cache", "cache", 3 * C, 2 * R), n("db", "db", 4 * C, R)], edges: edges("users>lb lb>app app>orders app>cache app>db orders>workers workers>db") },
   },
   {
-    id: "retry-storm", title: "The retry storm", level: "Hard", lesson: "resilience",
+    id: "retry-storm", title: "The retry storm", level: "Advanced", lesson: "resilience",
     brief: "Clients retry three times on failure, so every error makes the overload worse. You can't afford to serve everyone. Serve most of them well.",
     hint: "A fast, honest \"not now\" is cheaper than a slow failure. Set the limit just below what the back end can take.",
     traffic: { rps: 9_000, read: 0.7, static: 0, retries: 3 },
@@ -92,7 +93,7 @@ export const CHALLENGES: Challenge[] = [
     solution: { nodes: [users(), n("gateway", "gateway", C, R, { limit: 6_000 }), n("service", "app", 2 * C, R, { instances: 7 }), n("db", "db", 3 * C, R, { size: 2 }), n("cache", "cache", 3 * C, 0)], edges: edges("users>gateway gateway>app app>db app>cache") },
   },
   {
-    id: "write-wall", title: "The write wall", level: "Hard", lesson: "sharding",
+    id: "write-wall", title: "The write wall", level: "Advanced", lesson: "sharding",
     brief: "Sensors send 12,000 writes a second, all day. A cache can't help and a queue only delays the problem. The largest database you can buy is already in place.",
     hint: "Replicas copy every write. Only splitting the data splits the writes.",
     traffic: { rps: 15_000, read: 0.2, static: 0, retries: 0 },
@@ -101,7 +102,7 @@ export const CHALLENGES: Challenge[] = [
     solution: { nodes: [users(), n("lb", "lb", C, R), n("service", "app", 2 * C, R, { instances: 20 }), n("db", "shard-a", 3 * C, 0, { size: 4 }), n("db", "shard-b", 3 * C, R, { size: 4 }), n("db", "shard-c", 3 * C, 2 * R, { size: 4 })], edges: edges("users>lb lb>app app>shard-a app>shard-b app>shard-c") },
   },
   {
-    id: "the-big-one", title: "The big one", level: "Hard", lesson: "putting-it-together",
+    id: "the-big-one", title: "The big one", level: "Advanced", lesson: "putting-it-together",
     brief: "100,000 requests a second, a mix of everything, under a tight budget. The cache cluster will fail halfway through and you must stay up.",
     hint: "Put static files on a CDN first and see how small the problem gets. Then make sure losing one cache is only half a loss.",
     traffic: { rps: 100_000, read: 0.98, static: 0.8, retries: 1 },

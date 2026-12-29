@@ -1,6 +1,6 @@
 # Loadbearing
 
-Learn system design by breaking systems. A free Next.js site with lessons, a live architecture playground, labs, case studies, a cheat sheet, a capacity estimator and interview practice. There is no backend and no account: progress is kept in the visitor's browser.
+Learn system design by breaking systems. A free Next.js site with 68 in-depth lessons, a live architecture playground, labs, 24 case studies, a glossary, a cheat sheet, a capacity estimator and interview practice. There is no backend and no account: progress is kept in the visitor's browser.
 
 ## Run it
 
@@ -23,6 +23,8 @@ When deploying anywhere other than Vercel, set `NEXT_PUBLIC_SITE_URL` so the sit
 | Path | Contents |
 | --- | --- |
 | `content/lessons`, `content/cases` | Lesson and case study text, in Markdown |
+| `src/lib/curriculum.ts` | The order of lessons and cases. A new file must be listed here |
+| `src/lib/glossary.ts` | Glossary terms, one line each |
 | `src/lib/curriculum.ts` | Tracks and the order of lessons |
 | `src/lib/sim/engine.ts` | The simulator, a pure function called ten times a second |
 | `src/lib/sim/kinds.ts` | Capacity, latency and price of each component, and what may connect to what |

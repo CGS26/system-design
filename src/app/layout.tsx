@@ -2,8 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Host_Grotesk } from "next/font/google";
 import Link from "next/link";
 import { Header, Mark } from "@/components/header";
-import { searchItems } from "@/lib/content";
-import { NAV } from "@/lib/nav";
+import { NAV_ALL } from "@/lib/nav";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
@@ -28,12 +27,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head><script dangerouslySetInnerHTML={{ __html: theme }} /></head>
       <body className="flex min-h-dvh flex-col font-sans">
         <a href="#main" className="sr-only z-50 bg-inv p-3 text-inv-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
-        <Header items={searchItems()} />
+        <Header />
         <div className="flex-1">{children}</div>
         <footer className="no-print border-t border-line">
           <div className="wrap flex flex-wrap items-start justify-between gap-x-12 gap-y-6 py-10">
             <div className="max-w-sm"><p className="flex items-center gap-2.5 font-semibold"><Mark />Loadbearing</p><p className="mt-2 text-[15px] text-mute">Free for everyone. Your progress is kept in your own browser, and nowhere else.</p></div>
-            <nav aria-label="Footer" className="grid grid-cols-2 gap-x-10 sm:grid-cols-4">{NAV.map(([l, h]) => <Link key={h} href={h} className="flex min-h-10 items-center text-[15px] text-mute hover:text-ink">{l}</Link>)}</nav>
+            <nav aria-label="Footer" className="grid grid-cols-2 gap-x-10 sm:grid-cols-4">{NAV_ALL.map(([l, h]) => <Link key={h} href={h} className="flex min-h-10 items-center text-[15px] text-mute hover:text-ink">{l}</Link>)}</nav>
           </div>
         </footer>
       </body>

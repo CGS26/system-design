@@ -22,6 +22,11 @@ export function FinishButton({ slug }: { slug: string }) {
   );
 }
 
+export function TrackCount({ lessons }: { lessons: readonly string[] }) {
+  const [done] = useDone();
+  return <span className="num">{lessons.filter((l) => done.includes(l)).length} of {lessons.length} finished</span>;
+}
+
 export function Continue({ lessons }: { lessons: { slug: string; title: string }[] }) {
   const [done] = useDone();
   const count = lessons.filter((l) => done.includes(l.slug)).length;

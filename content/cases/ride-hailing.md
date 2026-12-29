@@ -1,8 +1,8 @@
 ---
 title: Ride hailing
 ask: Match a rider with a nearby driver in seconds, while every car keeps moving.
-level: Harder
-preset: ride-hailing
+level: Advanced
+kind: Location
 focus: Location search, matching
 ---
 ## What it must do

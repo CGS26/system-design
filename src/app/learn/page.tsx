@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHead } from "@/components/page-head";
-import { Continue, DoneMark } from "@/components/progress";
-import { allLessons, getLesson } from "@/lib/content";
+import { Continue, DoneMark, TrackCount } from "@/components/progress";
+import { allLessons, getLesson, slugify } from "@/lib/content";
 import { TRACKS } from "@/lib/curriculum";
 
 export const metadata: Metadata = { title: "Learn system design", description: "A complete, free course from first principles to multi-region systems, with live simulations in the lessons." };
@@ -12,12 +12,13 @@ export default function Page() {
   const hours = Math.round(lessons.reduce((a, l) => a + l.minutes, 0) / 60);
   return (
     <main id="main" className="wrap pb-20">
-      <PageHead title="Learn system design"><p>{lessons.length} short lessons, about {hours} hours in all. Read them in order or jump to what you need.</p></PageHead>
+      <PageHead title="Learn system design"><p>{lessons.length} lessons from first principles to running systems worldwide, about {hours} hours in all. Read them in order or jump to what you need. Unsure of a word? It’s in the <Link href="/glossary" className="link text-ink">glossary</Link>.</p></PageHead>
       <Continue lessons={lessons.map(({ slug, title }) => ({ slug, title }))} />
-      <div className="mt-14 space-y-16">
+      <nav aria-label="Tracks" className="mt-10 grid gap-x-12 sm:grid-cols-2 lg:grid-cols-3">{TRACKS.map((t) => <a key={t.title} href={`#${slugify(t.title)}`} className="flex min-h-12 items-center justify-between gap-3 border-b border-line hover:border-ink"><span className="font-medium">{t.title}</span><span className="shrink-0 text-sm text-mute">{t.level}</span></a>)}</nav>
+      <div className="mt-16 space-y-16">
         {TRACKS.map((t) => (
-          <section key={t.title} className="grid gap-x-12 gap-y-4 border-t-2 border-ink pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
-            <div className="lg:sticky lg:top-24 lg:self-start"><h2 className="text-3xl">{t.title}</h2><p className="mt-2 max-w-[38ch] text-mute">{t.about}</p></div>
+          <section key={t.title} id={slugify(t.title)} className="grid gap-x-12 gap-y-4 border-t-2 border-ink pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
+            <div className="lg:sticky lg:top-24 lg:self-start"><h2 className="text-3xl">{t.title}</h2><p className="mt-2 max-w-[38ch] text-mute">{t.about}</p><p className="mt-3 text-[15px] text-mute">{t.level}, <TrackCount lessons={t.lessons} /></p></div>
             <ol>
               {t.lessons.map((s) => {
                 const l = getLesson(s)!;

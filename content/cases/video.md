@@ -1,8 +1,8 @@
 ---
 title: Video streaming
 ask: Let people upload videos and watch them smoothly on any device and connection.
-level: Classic
-preset: video
+level: Intermediate
+kind: Media
 focus: CDN, background processing
 ---
 ## What it must do

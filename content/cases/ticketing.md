@@ -1,8 +1,8 @@
 ---
 title: Ticket sales
 ask: Sell 50,000 seats to two million people who all arrive at 10:00.
-level: Harder
-preset: ticketing
+level: Advanced
+kind: Commerce
 focus: Contention, fairness
 ---
 ## What it must do

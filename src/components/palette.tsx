@@ -18,13 +18,27 @@ function score(item: SearchItem, words: string[]) {
   return s;
 }
 
-export function Palette({ items, onClose }: { items: SearchItem[]; onClose: () => void }) {
+/** Kept for the visit, so only the first search waits for the download. */
+let index: Promise<SearchItem[]> | undefined;
+const loadIndex = () => (index ??= fetch("/search.json").then((r) => {
+  if (!r.ok) throw new Error(`Search index: ${r.status}`);
+  return r.json() as Promise<SearchItem[]>;
+}).catch((e) => { index = undefined; throw e; }));
+
+export function Palette({ onClose }: { onClose: () => void }) {
+  const [items, setItems] = useState<SearchItem[]>([]);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => {
+    let live = true;
+    loadIndex().then((i) => { if (live) { setItems(i); setState("ready"); } }, () => { if (live) setState("failed"); });
+    return () => { live = false; };
+  }, []);
 
   const found = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -60,7 +74,10 @@ export function Palette({ items, onClose }: { items: SearchItem[]; onClose: () =
           </li>
         ))}
       </ul>
-      {!found.length && <p className="px-5 pb-6 text-mute">Nothing matches “{q}”. Try a broader word, such as cache or queue.</p>}
+      {!found.length && <p role="status" className="px-5 pb-6 text-mute">{
+        state === "loading" ? "Loading…"
+        : state === "failed" ? "Search couldn’t load. Check your connection, then close and reopen it."
+        : `Nothing matches “${q}”. Try a broader word, such as cache or queue.`}</p>}
     </dialog>
   );
 }
