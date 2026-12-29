@@ -55,6 +55,9 @@ To allow subtracting, keep two: one for added, one for removed.
 
 **What they can't do:** keep a rule across copies. "The balance never goes below zero" can't be guaranteed by merging, since each side may spend the last £10. For that you need coordination, or you can divide the allowance beforehand: £5 for each side.
 
+```lab merge-conflicts
+```
+
 ## Operational transformation
 
 Instead of designing the data to merge, *adjust the operations*. If you insert at position 5 and someone deleted position 2 first, yours becomes position 4. Google Docs works this way. It needs a central server to set the order, and in return stays compact.

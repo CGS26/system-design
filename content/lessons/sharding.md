@@ -18,6 +18,9 @@ The shard key decides where each row lives. A good one has:
 
 For most consumer apps, `user_id` is right. For business software, `company_id`. For chat, `chat_id`.
 
+```lab shard-keys
+```
+
 ## How rows are assigned
 
 | Method | Good | Bad |

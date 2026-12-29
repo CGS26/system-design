@@ -59,6 +59,10 @@ For 200 ms at 512 MB, a million calls cost 0.2 × 0.5 × 1,000,000 × 0.0000167 
 
 Cheap when quiet or uneven, dear when steady and busy. Add the gateway in front, logs and data transfer, which often exceed the functions themselves. Also count the hours you don't spend looking after machines.
 
+```sim serverless-app
+Drag the traffic up. Copies start by themselves until the gateway's limit.
+```
+
 ## Good and bad fits
 
 **Good:** webhooks, resizing images, scheduled jobs, gluing services together, prototypes, traffic that's mostly nothing.

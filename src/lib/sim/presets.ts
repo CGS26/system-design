@@ -1,4 +1,5 @@
 import { makeNode as n } from "./kinds";
+import { CONCEPTS } from "./concepts";
 import type { Graph, Traffic } from "./types";
 
 export interface Preset {
@@ -17,6 +18,7 @@ const C = 200; // column step
 const R = 110; // row step
 
 export const PRESETS = {
+  ...CONCEPTS,
   "single-server": {
     title: "One server, one database",
     traffic: mix(700),
@@ -370,4 +372,4 @@ export const PRESETS = {
 } satisfies Record<string, Preset>;
 
 export type PresetId = keyof typeof PRESETS;
-export const isPreset = (s: string): s is PresetId => s in PRESETS;
+export const isPreset = (s: string): s is PresetId => Object.hasOwn(PRESETS, s);

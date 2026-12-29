@@ -59,6 +59,9 @@ Reading checks the memtable, then files from newest to oldest. A [Bloom filter](
 
 You can't have cheap reads, cheap writes and small size together. Pick two. This is the **RUM** trade: read, update, memory.
 
+```lab lsm-tree
+```
+
 ## Rows or columns
 
 A **row store** keeps all of a row together: good for "show order 901". A **column store** keeps each column together: good for "average price of 2 billion orders", since it reads one column and similar values compress very well. [Analytics](/learn/analytics) covers these.

@@ -1,8 +1,9 @@
 import { settle, initSim, step } from "./engine";
-import { makeNode as n } from "./kinds";
-import type { Level } from "@/lib/curriculum";
+import { GLOBAL, KINDS, REGIONS, makeNode as n } from "./kinds";
+import { MORE } from "./challenges-more";
+import { LEVELS, type Level } from "@/lib/curriculum";
 import { pct } from "@/lib/format";
-import type { Graph, Kind, Traffic } from "./types";
+import type { Graph, Kind, SimNode, Traffic } from "./types";
 
 export interface Goal {
   maxError: number;
@@ -10,6 +11,8 @@ export interface Goal {
   maxCost: number;
   /** Re-run the test with each component of these kinds taken down in turn. */
   survive?: Kind[];
+  /** Also take down each region in turn. */
+  regions?: boolean;
   /** Highest share of traffic the gateway may reject. */
   maxThrottled?: number;
 }
@@ -37,7 +40,7 @@ const R = 110;
 const edges = (s: string) => s.trim().split(/\s+/).map((p) => ({ from: p.split(">")[0], to: p.split(">")[1] }));
 const users = (y = R) => n("client", "users", 0, y);
 
-export const CHALLENGES: Challenge[] = [
+const CORE: Challenge[] = [
   {
     id: "first-thousand", title: "Your first real traffic", level: "Beginner", lesson: "scaling",
     brief: "You launched on one server. A post about you just hit the front page and 3,000 requests a second are arriving. Keep the site up.",
@@ -118,6 +121,27 @@ export const CHALLENGES: Challenge[] = [
   },
 ];
 
+const rank = (c: Challenge) => LEVELS.findIndex((l) => l.name === c.level);
+/** Easiest first, with the finale last. */
+export const CHALLENGES: Challenge[] = [...CORE.slice(0, -1), ...MORE].sort((a, b) => rank(a) - rank(b)).concat(CORE.slice(-1));
+
+/** Facts of the problem, not choices: changing these would dodge the question. */
+const GIVEN = ["share", "fanout", "rate", "slow", "region"] as const;
+const isGiven = (n: SimNode) => (["client", "external", "model", "scheduler"] as Kind[]).includes(n.kind) || (n.fanout ?? 1) > 1;
+export const fixedIds = (c: Challenge) => c.start.nodes.filter(isGiven).map((x) => x.id);
+/** Names a part of the brief that the design has removed, unplugged or altered. */
+export function missingPart(g: Graph, c: Challenge): string | null {
+  for (const want of c.start.nodes.filter(isGiven)) {
+    const has = g.nodes.find((x) => x.id === want.id);
+    const name = want.label ?? want.id;
+    if (!has || GIVEN.some((k) => has[k] !== want[k])) return name;
+    const source = want.kind === "client" || want.kind === "scheduler";
+    if (!g.edges.some((e) => (source ? e.from : e.to) === want.id)) return name;
+    if ((want.fanout ?? 1) > 1 && !g.edges.some((e) => e.from === want.id && g.nodes.some((x) => x.id === e.to && x.kind === "push"))) return name;
+  }
+  return null;
+}
+
 export const spikeAt = (t: number, factor = 1) => (t % 24 >= 8 && t % 24 < 16 ? factor : 1);
 
 export function grade(g: Graph, c: Challenge): Verdict {
@@ -145,9 +169,16 @@ export function grade(g: Graph, c: Challenge): Verdict {
   const maxThrottled = goal.maxThrottled ?? 0.01;
   if (goal.maxThrottled !== undefined || worstThrottle > maxThrottled)
     checks.push({ label: `Rejected requests under ${pct(maxThrottled)}`, actual: pct(worstThrottle), pass: worstThrottle <= maxThrottled });
+  const gone = missingPart(g, c);
+  if (gone) checks.push({ label: "Keeps every part of the brief", actual: `${gone} is missing or not connected`, pass: false });
   // Losing work after accepting it isn't success: queues must keep up on average.
-  const behind = g.nodes.filter((x) => x.kind === "queue" && s.nodes[x.id].queue > c.traffic.rps * 10);
+  const batch = Math.max(0, ...g.nodes.map((x) => x.rate ?? 0));
+  const behind = g.nodes.filter((x) => (x.kind === "queue" || x.kind === "stream") && s.nodes[x.id].queue > Math.max(c.traffic.rps * 10, batch * 6));
   if (behind.length) checks.push({ label: "Queues drain between bursts", actual: "backlog keeps growing", pass: false });
+
+  // Work done after the reply still has to be done.
+  const lost = g.nodes.find((x) => ["worker", "push", "warehouse"].includes(x.kind) && s.nodes[x.id].in > 0 && s.nodes[x.id].ok < 0.99);
+  if (lost) checks.push({ label: "Finishes its background work", actual: `${lost.label ?? lost.id} is losing it`, pass: false });
 
   for (const kind of goal.survive ?? []) {
     const victims = g.nodes.filter((x) => x.kind === kind);
@@ -159,8 +190,14 @@ export function grade(g: Graph, c: Challenge): Verdict {
       const hurt: Graph = { ...g, nodes: g.nodes.map((x) => (x.id === v.id ? { ...x, dead: true } : x)) };
       return settle(hurt, c.traffic, 20).metrics.errorRate > goal.maxError;
     });
-    const name = kind === "db" ? "database" : kind === "service" ? "app server group" : kind;
+    const name = kind === "service" ? "app server group" : KINDS[kind].name.toLowerCase();
     checks.push({ label: `Survives losing any ${name}`, actual: failed ? `fails without ${failed.label ?? failed.id}` : "yes", pass: !failed });
+  }
+  if (goal.regions) {
+    const here = (x: SimNode, r: number) => !GLOBAL.includes(x.kind) && x.kind !== "client" && (x.region ?? 0) === r;
+    const used = REGIONS.map((_, r) => r).filter((r) => g.nodes.some((x) => here(x, r)));
+    const failed = used.find((r) => settle({ ...g, nodes: g.nodes.map((x) => (here(x, r) ? { ...x, dead: true } : x)) }, c.traffic, 30).metrics.errorRate > goal.maxError);
+    checks.push({ label: "Survives losing any region", actual: used.length < 2 ? "only one region" : failed === undefined ? "yes" : `fails without region ${REGIONS[failed]}`, pass: used.length > 1 && failed === undefined });
   }
   return { pass: checks.every((k) => k.pass), checks };
 }

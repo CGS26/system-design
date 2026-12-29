@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Bar, Big, Choice, Panel } from "./ui";
+import { Bar, Big, Choice, Legend, Panel } from "./ui";
 import { Slider } from "../playground/inspector";
 import { balance, limit, retryStorm, rng, type Backoff, type Balancer, type Limiter } from "@/lib/algos";
 import { pct } from "@/lib/format";
@@ -97,7 +97,7 @@ export function LimiterLab() {
           <Choice label="Traffic" value={shape} options={[["edge", "Boundary bursts"], ["burst", "Big bursts"], ["steady", "Too fast, steady"]]} onChange={setShape} />
           <Slider label="Limit" min={1} max={12} step={1} value={rate} text={`${rate} a second`} onChange={setRate} />
           <Slider label="Bucket size" min={1} max={20} step={1} value={burst} text={String(burst)} onChange={setBurst} />
-          <p className="text-[15px] text-mute">Tall black lines got through. Short red ones were rejected. Vertical rules mark each second.</p>
+          <p className="text-[15px] text-mute">Tall lines got through. Short red ones were rejected. Vertical rules mark each second.</p>
         </>
       }
     />
@@ -122,7 +122,8 @@ export function BackoffLab() {
             {r.tries.map((v, i) => { const h = (v / top) * 140, g = (r.ok[i] / top) * 140; return v ? <g key={i}><rect x={i * 4} width="3" y={150 - h} height={h} fill="var(--load)" /><rect x={i * 4} width="3" y={150 - g} height={g} fill="var(--ink)" /></g> : null; })}
             <line x1="0" x2="400" y1={150 - (cap / top) * 140} y2={150 - (cap / top) * 140} stroke="var(--ink)" strokeDasharray="4 3" />
           </svg>
-          <p className="mt-2 text-sm text-mute">Ten seconds of calls. Black succeeded, orange failed. The dashed line is what the server can handle.</p>
+          <Legend items={[["Succeeded", "ink"], ["Failed", "load"]]} />
+          <p className="mt-1 text-sm text-mute">Ten seconds of calls. The dashed line is what the server can handle.</p>
           <h3 className="mb-2 mt-7 text-lg">Total calls sent</h3>
           <div className="space-y-2">{all.map((a) => <Bar key={a.k} label={a.name} value={a.r.total} max={most} text={a.r.total.toLocaleString("en-US")} tone={a.k === kind ? "load" : "ink"} />)}</div>
         </>

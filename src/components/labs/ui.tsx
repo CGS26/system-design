@@ -36,3 +36,10 @@ export function Bar({ label, value, text, max = 1, tone = "ink" }: { label: stri
 export const Big = ({ children, note }: { children: ReactNode; note: ReactNode }) => (
   <p aria-live="polite" className="mb-5"><span className="num block text-4xl font-semibold tracking-tight">{children}</span><span className="text-mute">{note}</span></p>
 );
+
+/** Names colours by showing them, since ink is black in one theme and white in the other. */
+export const Legend = ({ items }: { items: readonly (readonly [string, string])[] }) => (
+  <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-mute">
+    {items.map(([text, color]) => <span key={text} className="flex items-center gap-2"><span aria-hidden className={`size-3 shrink-0 rounded-sm ${color === "hatch" ? "hatch" : ""}`} style={color === "hatch" ? undefined : { background: `var(--${color})` }} />{text}</span>)}
+  </p>
+);

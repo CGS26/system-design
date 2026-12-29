@@ -72,6 +72,10 @@ When something looks out of date, ask which of the six is holding it.
 
 **Refresh-ahead** renews popular items shortly *before* they expire, so no user ever waits. It wastes work if you guess wrong about what's popular.
 
+```sim write-behind
+Compare the writes reaching memory with those reaching the database.
+```
+
 ## Keeping copies fresh
 
 "There are only two hard things in computer science: cache invalidation and naming things." There are three tools for the first:

@@ -31,6 +31,10 @@ Two regions can change the same record before hearing from each other. Your opti
 - Decide who gives the order. Failing over too eagerly causes its own outages.
 - Asynchronous replication means losing the last few seconds. Get that agreed beforehand.
 
+```sim two-regions
+Select app-a to take it down, and see how many users notice.
+```
+
 ## The physics
 
 | Between | Round trip |

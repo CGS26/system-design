@@ -1,6 +1,6 @@
 # Loadbearing
 
-Learn system design by breaking systems. A free Next.js site with 68 in-depth lessons, a live architecture playground, labs, 24 case studies, a glossary, a cheat sheet, a capacity estimator and interview practice. There is no backend and no account: progress is kept in the visitor's browser.
+Learn system design by breaking systems. A free Next.js site with 68 in-depth lessons, a live architecture playground with 27 kinds of component and 17 graded challenges, 26 labs, 24 case studies, a glossary, a cheat sheet, a capacity estimator and interview practice. There is no backend and no account: progress is kept in the visitor's browser.
 
 ## Run it
 
@@ -25,13 +25,14 @@ When deploying anywhere other than Vercel, set `NEXT_PUBLIC_SITE_URL` so the sit
 | `content/lessons`, `content/cases` | Lesson and case study text, in Markdown |
 | `src/lib/curriculum.ts` | The order of lessons and cases. A new file must be listed here |
 | `src/lib/glossary.ts` | Glossary terms, one line each |
-| `src/lib/curriculum.ts` | Tracks and the order of lessons |
 | `src/lib/sim/engine.ts` | The simulator, a pure function called ten times a second |
 | `src/lib/sim/kinds.ts` | Capacity, latency and price of each component, and what may connect to what |
 | `src/lib/sim/presets.ts` | The architectures shown in lessons and case studies |
-| `src/lib/sim/challenges.ts` | Playground challenges and their grading |
+| `src/lib/sim/concepts.ts` | One design per concept, shown in the playground and in lessons |
+| `src/lib/sim/challenges.ts`, `challenges-more.ts` | Playground challenges and their grading |
+| `src/lib/sim/analyse.ts` | The stress test, cost breakdown and tidy layout |
 | `src/lib/sim/diagnose.ts` | Turns simulator state into plain-language advice |
-| `src/lib/algos.ts` | Algorithms behind the labs |
+| `src/lib/algos.ts`, `algos-more.ts` | Algorithms behind the labs |
 
 ## Writing content
 

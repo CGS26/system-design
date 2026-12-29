@@ -9,7 +9,7 @@ import { CHALLENGES } from "@/lib/sim/challenges";
 const WAYS = [
   { who: "I’m new to this", what: "Start with everyday products, such as a blog and a to-do app. New words are explained as they come up.", go: "Design your first system", href: "/cases/blog" },
   { who: "I have an interview", what: "Learn the method, work through the classic questions, then answer one against the clock.", go: "Open the interview timer", href: "/practice#interview" },
-  { who: "I build things already", what: "Skip the reading. Fix eight broken architectures, each with a budget and a pass mark.", go: "Take a hard challenge", href: "/playground?challenge=retry-storm" },
+  { who: "I build things already", what: "Skip the reading. Fix 17 broken architectures, each with a budget and a pass mark.", go: "Take a hard challenge", href: "/playground?challenge=retry-storm" },
 ];
 
 export default function Home() {
@@ -56,17 +56,18 @@ export default function Home() {
       <section className="bg-inv text-inv-ink">
         <div className="wrap grid gap-x-16 gap-y-10 py-16 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
           <div>
-            <h2 className="text-[clamp(28px,3.6vw,44px)]">Eight systems are on fire</h2>
+            <h2 className="text-[clamp(28px,3.6vw,44px)]">{CHALLENGES.length} systems are on fire</h2>
             <p className="mt-4 max-w-[42ch] text-lg opacity-80">Each one has a real problem, a limited budget and a pass mark. Rebuild it on the canvas, then run the test. It’s graded by simulation, so any design that works is right.</p>
           </div>
           <ol>
-            {CHALLENGES.map((c) => (
+            {CHALLENGES.filter((_, i) => i % 2 === 0).map((c) => (
               <li key={c.id}>
                 <Link href={`/playground?challenge=${c.id}`} className="flex min-h-14 items-center justify-between gap-4 border-b border-current/20 py-2 hover:border-current">
                   <span className="text-xl font-medium">{c.title}</span><span className="shrink-0 text-[15px] opacity-70">{c.level}</span>
                 </Link>
               </li>
             ))}
+            <li><Link href="/playground?challenge=first-thousand" className="inline-flex min-h-14 items-center text-lg underline underline-offset-4">Start from the first of {CHALLENGES.length}</Link></li>
           </ol>
         </div>
       </section>
@@ -90,8 +91,8 @@ export default function Home() {
       <section className="border-y border-line bg-panel">
         <div className="wrap py-16 sm:py-24">
           <div>
-            <h2 className="text-[clamp(28px,3.6vw,44px)]">Labs for the ideas that don’t click on paper</h2>
-            <ul className="mt-6 grid gap-x-12 md:grid-cols-2">{LABS.map((l) => <li key={l.slug}><Link href={`/labs/${l.slug}`} className="block border-b border-line py-3 hover:border-ink"><span className="font-medium">{l.title}</span><span className="block text-[15px] text-mute">{l.ask}</span></Link></li>)}</ul>
+            <div className="flex flex-wrap items-end justify-between gap-4"><h2 className="text-[clamp(28px,3.6vw,44px)]">Labs for the ideas that don’t click on paper</h2><Link href="/labs" className="link font-medium">See all {LABS.length} labs</Link></div>
+            <ul className="mt-6 grid gap-x-12 md:grid-cols-2">{LABS.filter((_, i) => i % 3 === 0).map((l) => <li key={l.slug}><Link href={`/labs/${l.slug}`} className="block border-b border-line py-3 hover:border-ink"><span className="font-medium">{l.title}</span><span className="block text-[15px] text-mute">{l.ask}</span></Link></li>)}</ul>
           </div>
         </div>
       </section>

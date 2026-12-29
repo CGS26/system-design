@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initSim, settle, step } from "./engine";
 import { edgeProblem, makeNode as n } from "./kinds";
 import { PRESETS } from "./presets";
+import { breakEach, ceiling, tidy } from "./analyse";
 import { CHALLENGES, grade } from "./challenges";
 import type { Graph, Traffic } from "./types";
 
@@ -107,9 +108,9 @@ describe("engine", () => {
 describe("presets", () => {
   it.each(Object.entries(PRESETS))("%s is healthy at its default traffic", (_, p) => {
     for (const e of p.graph.edges) expect(edgeProblem({ ...p.graph, edges: [] }, e.from, e.to)).toBeNull();
-    const s = settle(p.graph, p.traffic, 30);
+    const s = settle(p.graph, p.traffic as Traffic, 40);
     const hot = p.graph.nodes.filter((x) => s.nodes[x.id].util > 0.97).map((x) => `${x.id} ${s.nodes[x.id].util.toFixed(2)}`);
-    expect(hot.filter((h) => !/^(workers?|writers|delivery|transcode|matching|payments|notify) /.test(h))).toEqual([]);
+    expect(hot.filter((h) => !/^(workers?|writers|delivery|transcode|matching|payments|notify|batch|fan-out|email|indexer|projector|model|suggestions) /.test(h))).toEqual([]);
     expect(s.metrics.errorRate).toBeLessThan(0.01);
     for (const x of p.graph.nodes) if (x.kind === "queue") expect(s.nodes[x.id].queue).toBeLessThan(100);
   });
@@ -120,5 +121,101 @@ describe("challenges", () => {
     expect(grade(c.start, c).pass).toBe(false);
     const v = grade(c.solution, c);
     expect(v.checks.filter((k) => !k.pass)).toEqual([]);
+  });
+});
+
+describe("newer components", () => {
+  const { graph: two, traffic: tt } = PRESETS["two-regions"];
+  const set = (g: Graph, id: string, p: object): Graph => ({ ...g, nodes: g.nodes.map((x) => (x.id === id ? { ...x, ...p } : x)) });
+
+  it("DNS keeps sending users to a dead target until its answers expire", () => {
+    const hurt = kill(two, "lb-a");
+    let s = initSim(two);
+    for (let i = 0; i < 30; i++) s = step(hurt, tt, s);
+    expect(s.metrics.errorRate).toBeCloseTo(0.5, 1);
+    for (let i = 0; i < 40; i++) s = step(hurt, tt, s);
+    expect(s.metrics.errorRate).toBeLessThan(0.01);
+  });
+  it("calls between regions are slower, and a local replica avoids them", () => {
+    const g = PRESETS["load-balanced"].graph;
+    const far = set(g, "db", { region: 1 });
+    expect(settle(far, t(500)).metrics.p50).toBeGreaterThan(settle(g, t(500)).metrics.p50 + 60);
+  });
+  it("a firewall keeps junk away from the app", () => {
+    const { graph: g, traffic } = PRESETS["under-attack"];
+    const s = settle(g, traffic as Traffic);
+    expect(s.nodes.firewall.in).toBeCloseTo(23_000, -2);
+    expect(s.nodes.app.in).toBeLessThan(4_000);
+  });
+  it("a breaker turns a failing dependency into a reduced answer", () => {
+    const { graph: g, traffic } = PRESETS["circuit-breaker"];
+    const on = settle(kill(g, "suggestions"), traffic).metrics;
+    const off = settle(kill(set(g, "shop", { breaker: false }), "suggestions"), traffic).metrics;
+    expect(on.errorRate).toBeLessThan(0.01);
+    expect(on.degraded).toBeGreaterThan(0.5);
+    expect(off.errorRate).toBeGreaterThan(0.5);
+  });
+  it("write-behind sends the database far fewer writes", () => {
+    const { graph: g, traffic } = PRESETS["write-behind"];
+    expect(settle(g, traffic).nodes.db.util).toBeLessThan(settle(set(g, "memory", { mode: "through" }), traffic).nodes.db.util / 2);
+  });
+  it("one slow stream consumer doesn't hold up the others", () => {
+    const { graph: g, traffic } = PRESETS["event-backbone"];
+    const s = settle(set(g, "email", { slow: 10 }), traffic);
+    expect(s.nodes.events.lag.email).toBeGreaterThan(1000);
+    expect(s.nodes.events.lag.indexer).toBeLessThan(10);
+    expect(s.metrics.errorRate).toBeLessThan(0.01);
+  });
+  it("functions scale to their limit, start cold and cost nothing when idle", () => {
+    const g: Graph = { nodes: [n("client", "u", 0, 0), n("fn", "f", 0, 0, { instances: 20 })], edges: [{ from: "u", to: "f" }] };
+    expect(step(g, t(500), initSim(g)).metrics.p99).toBeGreaterThan(500);
+    expect(settle(g, t(500)).metrics.p99).toBeLessThan(100);
+    expect(settle(g, t(2000)).metrics.errorRate).toBeCloseTo(0.5, 1);
+    expect(settle(g, t(0)).metrics.cost).toBe(0);
+  });
+  it("synchronous replication stops writes when every replica is gone", () => {
+    const g: Graph = { nodes: [n("client", "u", 0, 0), n("service", "a", 0, 0), n("db", "p", 0, 0, { sync: true }), n("replica", "r", 0, 0)], edges: [{ from: "u", to: "a" }, { from: "a", to: "p" }, { from: "p", to: "r" }] };
+    expect(settle(g, t(300, { read: 0.5 })).metrics.errorRate).toBeLessThan(0.001);
+    expect(settle(kill(g, "r"), t(300, { read: 0.5 })).metrics.errorRate).toBeCloseTo(0.5);
+  });
+  it("a load balancer can favour bigger targets", () => {
+    const c = CHALLENGES.find((x) => x.id === "mixed-fleet")!;
+    const s = settle(c.solution, c.traffic);
+    expect(s.nodes.small.util).toBeCloseTo(s.nodes.big.util, 2);
+  });
+  it("every number stays finite whatever is broken", () => {
+    for (const p of Object.values(PRESETS)) for (const v of p.graph.nodes) {
+      const s = settle(set(kill(p.graph, v.id), p.graph.nodes[1].id, { slow: 20 }), { ...p.traffic, attack: 5000 } as Traffic, 3);
+      for (const x of Object.values(s.metrics)) expect(Number.isFinite(x)).toBe(true);
+      expect(s.metrics.errorRate).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe("challenge rules", () => {
+  const c = CHALLENGES.find((x) => x.id === "gpu-bill")!;
+  it("rejects a design that removes or changes part of the brief", () => {
+    const cut = { nodes: c.solution.nodes.filter((x) => x.id !== "model"), edges: c.solution.edges.filter((e) => e.to !== "model") };
+    expect(grade(cut, c).pass).toBe(false);
+    expect(grade({ ...c.solution, nodes: c.solution.nodes.map((x) => (x.id === "model" ? { ...x, share: 0 } : x)) }, c).pass).toBe(false);
+  });
+});
+
+describe("analysis", () => {
+  it("finds the limit, the weakest part and what users depend on", () => {
+    const { graph: g } = PRESETS["single-server"];
+    const top = ceiling(g, t(100));
+    expect(top.rps).toBeGreaterThan(950);
+    expect(top.rps).toBeLessThan(1_100);
+    expect(top.firstId).toBe("app");
+    expect(breakEach(PRESETS["load-balanced"].graph, t(1000)).find((l) => l.id === "app-1")!.error).toBeLessThan(0.01);
+  });
+  it("tidying keeps every part and connection, with no overlaps", () => {
+    for (const p of Object.values(PRESETS)) for (const tall of [false, true]) {
+      const g = tidy(p.graph, tall);
+      expect(g.edges).toEqual(p.graph.edges);
+      const at = g.nodes.map((x) => `${x.x},${x.y}`);
+      expect(new Set(at).size).toBe(at.length);
+    }
   });
 });

@@ -52,6 +52,10 @@ The part in double brackets chooses the machine. The rest sets the order. "The l
 
 Writes are extremely fast, since they [only append](/learn/storage-engines), and there's no leader to fail. You need one table per query, joins don't exist, and heavy deleting causes trouble because of [tombstones](/learn/quorums). Examples: Cassandra, ScyllaDB, Bigtable, HBase.
 
+```sim wide-writes
+No primary, so more nodes means more writes.
+```
+
 ## Graph
 
 Nodes and the links between them, stored so that following a link is quick.

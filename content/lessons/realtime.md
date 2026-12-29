@@ -60,6 +60,10 @@ Ana is connected to server 3. A message for her arrives at server 7. There are t
 
 For a room with 100,000 viewers, don't have one server send 100,000 copies. Send one copy to each connection server, and let each pass it to its own viewers.
 
+```sim live-chat
+Compare the messages going into the fan-out with those coming out.
+```
+
 ## Heartbeats
 
 A phone that enters a tunnel doesn't say goodbye. The server believes the connection is alive for minutes. So each side sends a small ping every 20 to 30 seconds, and closes after two or three go unanswered. This also stops proxies from cutting "idle" connections.

@@ -1,6 +1,10 @@
 export type Kind =
   | "client" | "cdn" | "lb" | "gateway" | "service" | "cache"
-  | "db" | "replica" | "queue" | "worker" | "blob" | "search";
+  | "db" | "replica" | "queue" | "worker" | "blob" | "search"
+  | "dns" | "waf" | "socket" | "fn" | "auth" | "nosql" | "stream" | "scheduler"
+  | "model" | "vector" | "warehouse" | "push" | "external" | "coord" | "monitor";
+
+export type CacheMode = "aside" | "through" | "behind";
 
 export interface SimNode {
   id: string;
@@ -18,6 +22,32 @@ export interface SimNode {
   limit?: number;
   autoscale?: boolean;
   dead?: boolean;
+  /** Region index. Calls between regions take longer. */
+  region?: number;
+  /** Degraded hardware or a bad deploy: this many times slower than normal. */
+  slow?: number;
+  /** Seconds a request will wait here before giving up. */
+  wait?: number;
+  /** Compute only: stop calling optional dependencies that keep failing, and carry on without them. */
+  breaker?: boolean;
+  /** Load balancer only: send more to targets with more room. */
+  weighted?: boolean;
+  /** Cache only: how writes are handled. */
+  mode?: CacheMode;
+  /** Primary only: wait for a replica before confirming a write. */
+  sync?: boolean;
+  /** Key-value store only: ask a majority of copies, not just one. */
+  quorum?: boolean;
+  /** Share of calls that use this dependency, 0..1. */
+  share?: number;
+  /** Worker only: messages written for each one read. */
+  fanout?: number;
+  /** Scheduler only: jobs per second while a batch runs. */
+  rate?: number;
+  /** DNS only: use the first target and keep the rest in reserve. */
+  standby?: boolean;
+  /** DNS only: seconds before clients notice that a target is gone. */
+  ttl?: number;
 }
 
 export interface SimEdge { from: string; to: string }
@@ -31,7 +61,11 @@ export interface Traffic {
   static: number;
   /** Extra attempts a client makes when a request fails. */
   retries: number;
+  /** Junk requests per second from attackers. */
+  attack?: number;
 }
+
+export type Pattern = "steady" | "daily" | "spikes" | "growth";
 
 export interface NodeState {
   in: number;
@@ -45,6 +79,16 @@ export interface NodeState {
   /** 0 when a cache has just come up empty, 1 when fully warm. */
   warm: number;
   scaleClock: number;
+  /** Seconds since this component went down. */
+  downFor: number;
+  /** 1 just after new function instances start, falling to 0. */
+  cold: number;
+  /** Share of requests that succeed from here down. */
+  path: number;
+  /** Seconds left before each tripped breaker tries again, by dependency. */
+  open: Record<string, number>;
+  /** Messages each consumer of a stream has still to read. */
+  lag: Record<string, number>;
 }
 
 export interface Metrics {
@@ -52,6 +96,8 @@ export interface Metrics {
   goodput: number;
   errorRate: number;
   throttled: number;
+  /** Share of answers that left something out because a dependency failed. */
+  degraded: number;
   p50: number;
   p99: number;
   cost: number;

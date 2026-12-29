@@ -36,6 +36,9 @@ Gossip is eventually consistent. For a short time, machines disagree about who's
 | During a split | The smaller side stops | Both sides carry on |
 | Examples | etcd, ZooKeeper | Cassandra, Consul's members |
 
+```lab gossip
+```
+
 ## Service discovery
 
 `orders` runs on 12 machines whose addresses change with every release. How does `checkout` find one?

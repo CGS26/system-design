@@ -86,6 +86,10 @@ Google's **Zanzibar** answers relationship questions at enormous scale from fact
 
 Refuse by default. And check on the server every time. Hiding a button isn't security.
 
+```sim signed-in
+Take the identity service down. Nobody gets in.
+```
+
 ## Between services
 
 Don't pass a shared password around. Use **mutual TLS** or short-lived tokens issued by the platform. Pass along both *which service* is calling and *for which user*, so the last service can still check the person's rights.

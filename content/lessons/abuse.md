@@ -25,6 +25,10 @@ Prepare before it happens:
 5. Have a switch for "under attack" mode, and know who may press it.
 6. Limit autoscaling, or the attack goes to your bill instead.
 
+```sim under-attack
+20,000 junk requests a second reach the firewall. Compare the numbers before and after it.
+```
+
 ## Stolen passwords
 
 **Credential stuffing** tries email and password pairs leaked from other sites. Even if only 0.1% work, a million tries give a thousand accounts.

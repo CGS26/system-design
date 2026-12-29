@@ -40,6 +40,9 @@ Then add what you know: the title matters more than the body, recent things matt
 2. **Rank** them with a better model.
 3. **Adjust** for variety and business rules.
 
+```lab text-search
+```
+
 ## Meaning, not just words
 
 "Warm coat for hiking" should find an insulated jacket. **Semantic search** compares [embeddings](/learn/nosql). It understands meaning, and is poor at exact names and codes. **Hybrid** search runs both and merges the lists, and usually beats either alone.

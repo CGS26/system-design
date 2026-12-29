@@ -23,6 +23,9 @@ Within a group, each partition has one reader. Twelve partitions means at most t
 
 A reader remembers its position, called an **offset**. Save it *after* doing the work and a crash repeats some events. Save it *before* and a crash skips some. Nearly everyone chooses the first and makes the work idempotent.
 
+```lab consumer-groups
+```
+
 ## Building on a log
 
 - **Change data capture** turns database changes into events, which keeps a search index or cache in step.
@@ -89,6 +92,10 @@ A connector reads the database's own log and publishes each change:
 Nothing in the app has to change, and no change is missed, even one made by hand. The catch is that readers now depend on your *internal tables*. For events meant for others, an [outbox](/learn/distributed-transactions) with a designed format is better.
 
 [Event-driven design](/learn/event-driven) and [batch and stream processing](/learn/batch-and-stream) continue from here.
+
+```sim change-capture
+Take the indexer down. Users don't notice, and it catches up when it returns.
+```
 
 ```quiz
 Q: A new fraud team wants to run its model on last month's payments. Which makes that easy?

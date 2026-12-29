@@ -39,6 +39,9 @@ Creep up on the limit slowly. Latency warns you first.
 
 > **Remember:** plan to run at around 60 to 70% busy. The spare capacity isn't waste. It's what keeps you fast.
 
+```lab queueing
+```
+
 ## Where latency comes from
 
 Every request's time is the sum of four things:
@@ -77,6 +80,9 @@ When one request fans out to many servers, the slowest decides the total. Some r
 - **Partial answers.** Return 98 of 100 search shards on time rather than all of them late.
 - **Smaller pieces.** Break up large tasks so that small ones don't get stuck behind them.
 - **Separate queues** for quick and slow work.
+
+```lab tail-latency
+```
 
 ## Throughput has a ceiling
 

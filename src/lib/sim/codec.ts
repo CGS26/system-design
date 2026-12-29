@@ -1,4 +1,4 @@
-import { KINDS, edgeProblem } from "./kinds";
+import { GLOBAL, KINDS, REGIONS, SHARED, edgeProblem } from "./kinds";
 import type { Graph, Kind, SimNode, Traffic } from "./types";
 
 export interface Design { graph: Graph; traffic: Traffic }
@@ -26,7 +26,21 @@ export function clean(input: unknown): Design | null {
     if (kind === "db" || kind === "replica") n.size = [1, 2, 4, 8].includes(r.size as number) ? (r.size as number) : 1;
     if (kind === "cdn" || kind === "cache") n.hit = num(r.hit, 0, 0.99, 0.9);
     if (kind === "gateway") n.limit = Math.round(num(r.limit, 100, 200_000, 5000));
-    if (kind === "service" && r.autoscale === true) n.autoscale = true;
+    if ((kind === "service" || kind === "worker") && r.autoscale === true) n.autoscale = true;
+    const region = Math.round(num(r.region, 0, REGIONS.length - 1, 0));
+    if (region && !GLOBAL.includes(kind)) n.region = region;
+    const slow = num(r.slow, 1, 20, 1);
+    if (slow > 1 && kind !== "client") n.slow = slow;
+    if (typeof r.wait === "number") n.wait = num(r.wait, 0.05, 5, 1);
+    if (r.breaker === true && (kind === "service" || kind === "fn")) n.breaker = true;
+    if (r.weighted === true && kind === "lb") n.weighted = true;
+    if (kind === "cache" && (r.mode === "through" || r.mode === "behind")) n.mode = r.mode;
+    if (r.sync === true && kind === "db") n.sync = true;
+    if (r.quorum === true && kind === "nosql") n.quorum = true;
+    if (typeof r.share === "number" && SHARED.includes(kind)) n.share = num(r.share, 0, 1, 1);
+    if (typeof r.fanout === "number" && kind === "worker") n.fanout = Math.round(num(r.fanout, 1, 1000, 1));
+    if (kind === "scheduler") n.rate = Math.round(num(r.rate, 10, 100_000, 1000));
+    if (kind === "dns") { n.ttl = num(r.ttl, 0, 60, 5); if (r.standby === true) n.standby = true; }
     if (r.dead === true && kind !== "client") n.dead = true;
     nodes.push(n);
   }
@@ -42,6 +56,7 @@ export function clean(input: unknown): Design | null {
     traffic: {
       rps: num(t.rps, 10, 1_000_000, 1000), read: num(t.read, 0, 1, 0.9),
       static: num(t.static, 0, 1, 0.2), retries: Math.round(num(t.retries, 0, 5, 0)),
+      ...(num(t.attack, 0, 1_000_000, 0) > 0 && { attack: num(t.attack, 0, 1_000_000, 0) }),
     },
   };
 }

@@ -62,6 +62,9 @@ And two ways writing goes wrong:
 
 The names are standard and the details aren't. PostgreSQL's repeatable read also prevents phantoms. Check your own database's manual.
 
+```lab isolation
+```
+
 ## How it's done: locks and versions
 
 **Two-phase locking** takes locks as it goes and releases them all at the end. Readers block writers and writers block readers. Correct, and slow when busy.

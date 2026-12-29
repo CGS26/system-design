@@ -61,6 +61,9 @@ When can you close the 10:02 window? A **watermark** is the system saying "I bel
 
 For events later than that, drop them, send them to one side, or **correct** the result already published. Decide which on purpose, because ignoring the question means dropping them.
 
+```lab late-events
+```
+
 ## State and exactly once
 
 Counting needs memory, and machines fail. The processor regularly saves a **checkpoint**: its state *together with* its position in the input. After a crash it returns to both and continues. Inside the system, each event counts once.

@@ -28,6 +28,9 @@ After repeated failures, stop calling. Fail at once, give the other side room to
 - **Open**: calls fail immediately.
 - **Half-open**: a few trial calls decide what's next.
 
+```lab circuit-breaker
+```
+
 ## Bulkheads
 
 Ships have walls so one leak doesn't sink them. Give each dependency its own limited pool of connections. Then slow recommendations can't use up the threads that checkout needs.
@@ -39,6 +42,10 @@ Decide in advance what to show when something is missing. No recommendations? Sh
 And when there's simply too much traffic, **shed load**: refuse some requests quickly so the rest succeed. Try the [retry storm challenge](/playground?challenge=retry-storm) to feel the difference.
 
 > **Remember:** an overload can outlive its cause. The spike ends, and retries keep the system down. Only cutting traffic breaks the loop.
+
+```sim circuit-breaker
+Take payments or suggestions down. The shop keeps answering, with less in each answer.
+```
 
 ## Choosing timeouts
 

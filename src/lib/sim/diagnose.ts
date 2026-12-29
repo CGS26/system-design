@@ -29,6 +29,20 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
     const failing = st.ok < 0.99;
     const hot = st.util > 0.8;
 
+    if (n.kind === "scheduler") {
+      if (!targets(n.id).length) out.push({ level: "warn", title: `${name(n.id)} has nothing to run`, detail: "Connect it to a queue, so its batches can be worked through steadily.", lesson: "job-scheduling", node: n.id });
+      continue;
+    }
+    if (n.kind === "stream") {
+      const [slowest, lag] = Object.entries(st.lag).sort((a, b) => b[1] - a[1])[0] ?? [];
+      if (!targets(n.id).some((t) => !t.dead)) out.push({ level: "warn", title: `Nobody is reading ${name(n.id)}`, detail: "Events are kept, but nothing acts on them. Connect a worker or a warehouse.", lesson: "event-streams", node: n.id });
+      else if (slowest && lag! > 500) out.push({ level: "warn", title: `${name(slowest)} is ${compact(lag!)} events behind`, detail: "Other consumers aren't affected. If the gap keeps growing, add instances to this one.", lesson: "event-streams", node: slowest });
+      if (st.ok >= 0.99) continue;
+    }
+    const tripped = Object.keys(st.open).filter((d) => st.open[d] > 0);
+    if (tripped.length) out.push({ level: "warn", title: `${name(n.id)} has stopped calling ${tripped.map(name).join(" and ")}`, detail: "The circuit breaker is open, so users get an answer with something missing instead of an error. It tests the connection every few seconds.", lesson: "resilience", node: tripped[0] });
+    if (n.kind === "fn" && st.cold > 0.5) out.push({ level: "warn", title: `${name(n.id)} is starting cold copies`, detail: "Traffic rose faster than running copies could absorb, so some users wait for a start. Keeping a few warm avoids it.", lesson: "serverless", node: n.id });
+    if ((n.slow ?? 1) > 1) out.push({ level: failing ? "fail" : "warn", title: `${name(n.id)} is running ${n.slow} times slower than normal`, detail: "A slow part is worse than a dead one, because callers keep waiting for it. Take it out, or stop depending on it.", lesson: "resilience", node: n.id });
     if (n.kind === "queue") {
       if (!targets(n.id).some((t) => !t.dead)) out.push({ level: "fail", title: `Nothing is reading from ${name(n.id)}`, detail: "Connect a worker, or messages pile up forever.", lesson: "queues", node: n.id });
       else if (st.queue > 500) out.push({ level: "warn", title: `${name(n.id)} has ${compact(st.queue)} messages waiting`, detail: "Fine during a burst. If it keeps growing, workers are slower than arrivals on average, so add workers.", lesson: "queues", node: n.id });
@@ -50,6 +64,16 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
       else out.push({ level, title, detail: "Writes are the problem, so caches and replicas won't help. Use a bigger size, buffer bursts with a queue, or connect a second database to shard.", lesson: "sharding", node: n.id });
     } else if (n.kind === "service") {
       out.push({ level, title, detail: n.autoscale ? "Autoscaling is catching up. It takes about three seconds to add servers." : "App servers are stateless, so add instances or turn on autoscaling.", lesson: "scaling", node: n.id });
+    } else if (n.kind === "fn") {
+      out.push({ level, title, detail: "It has hit its limit on simultaneous copies. Raise the limit, or move steady traffic to app servers, which cost far less when busy.", lesson: "serverless", node: n.id });
+    } else if (n.kind === "nosql") {
+      out.push({ level, title, detail: n.quorum ? "Add nodes, or let reads ask one copy. Majority reads cost twice as much." : "Add nodes. Each one brings its own share of reads and writes.", lesson: "nosql", node: n.id });
+    } else if (n.kind === "model") {
+      out.push({ level, title, detail: "GPUs are slow and expensive to add. Cache repeated answers first, or send fewer requests to the model.", lesson: "ai-systems", node: n.id });
+    } else if (n.kind === "external") {
+      out.push({ level, title, detail: "You can't scale someone else's service. Call it from a worker behind a queue, or turn on the caller's circuit breaker.", lesson: "resilience", node: n.id });
+    } else if (n.kind === "coord") {
+      out.push({ level, title, detail: "Agreement doesn't scale by adding members. Lock less often, or lock only what needs it.", lesson: "distributed-locks", node: n.id });
     } else if (n.kind === "worker") {
       if (st.util > 1.01) out.push({ level, title, detail: "Add workers to drain the queue faster.", lesson: "queues", node: n.id });
     } else {
@@ -62,6 +86,13 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
 
   if (traffic.retries > 0 && s.metrics.errorRate > 0.05)
     out.push({ level: "fail", title: `Retries have raised traffic to ${compact(s.metrics.offered)} a second`, detail: "Each failure creates another request. Shed load at a gateway so that the requests you accept can succeed.", lesson: "resilience" });
+  if ((traffic.attack ?? 0) > 0 && !kinds.has("waf"))
+    out.push({ level: traffic.attack! > traffic.rps * 0.2 ? "fail" : "warn", title: `${compact(traffic.attack!)} junk requests a second are getting in`, detail: "They use the same servers as your customers. A firewall drops them first.", lesson: "abuse" });
+  if (s.metrics.degraded > 0.01)
+    out.push({ level: "warn", title: `${pct(s.metrics.degraded)} of answers are missing something`, detail: "A dependency isn't answering and the app is carrying on without it. That's the plan working, but it still needs fixing.", lesson: "resilience" });
+  const site = (n: Graph["nodes"][number]) => n.region ?? 0;
+  const far = g.edges.find((e) => { const a = g.nodes.find((n) => n.id === e.from)!, b = g.nodes.find((n) => n.id === e.to)!; return ["service", "fn"].includes(a.kind) && ["cache", "auth", "nosql"].includes(b.kind) && site(a) !== site(b) && (s.flow[`${e.from}>${e.to}`] ?? 0) > 1; });
+  if (far) out.push({ level: "warn", title: `${name(far.from)} calls ${name(far.to)} in another region`, detail: "Each trip adds about 80 ms. Put a copy of what it needs in its own region.", lesson: "multi-region", node: far.to });
   if (s.metrics.throttled > 0.01)
     out.push({ level: "warn", title: `The gateway is rejecting ${pct(s.metrics.throttled)} of requests`, detail: "Those users get a quick 429 instead of a timeout. Raise the limit if the back end has room.", lesson: "rate-limiting" });
   if (traffic.static > 0.5 && !kinds.has("cdn") && traffic.rps > 2_000)

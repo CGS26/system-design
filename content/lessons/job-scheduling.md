@@ -20,6 +20,10 @@ scheduler ──► queue ──► many workers ──► results
 
 The scheduler only decides *what is due* and puts it on a [queue](/learn/queues). Workers do it. The scheduler runs as two or three copies with [one leader](/learn/membership), which is easy because it does so little.
 
+```sim nightly-jobs
+Watch a batch land in the queue and drain while users carry on.
+```
+
 ## A jobs table
 
 You can go a long way with your existing database:

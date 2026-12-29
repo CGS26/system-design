@@ -53,6 +53,9 @@ The fourth has a practical effect. A new connection can send only about 14 KB in
 
 **HTTP/3** replaces TCP with **QUIC**, built on UDP. Each request is its own stream, so a lost packet delays only its own. Encryption is built in, so setup takes one round trip instead of two. And connections survive when a phone moves from Wi-Fi to mobile. On a good wired link you'll hardly notice. On a poor mobile one you will.
 
+```lab handshakes
+```
+
 ## Keeping connections
 
 Setting up a connection costs two or three round trips. Reuse them:

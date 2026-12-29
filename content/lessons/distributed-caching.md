@@ -76,6 +76,9 @@ async function get(key, load, ttl) {
 
 There are two expiry times. After the soft one, a single caller refreshes while the rest use the old value. A cleverer variation lets each request refresh slightly *early* at random, with the chance rising as expiry nears, so no lock is needed.
 
+```lab cache-stampede
+```
+
 ## If the whole cache disappears
 
 ```sim cache-aside

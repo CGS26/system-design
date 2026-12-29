@@ -30,6 +30,9 @@ With 12 KB it counts billions of distinct items to within about 1%. Better still
 
 In Redis: `PFADD visitors:monday u_81`, `PFCOUNT visitors:monday visitors:tuesday`.
 
+```lab counting-uniques
+```
+
 ## Count-min sketch: how often?
 
 A small grid of counters. Each item adds one to one cell in each row, chosen by hashing. To read, take the *smallest* of its cells, because collisions can only make a count too high.

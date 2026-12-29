@@ -46,6 +46,10 @@ The second is usually better for independence. Leave out what others shouldn't s
 
 Senders publish to a **topic**. The broker gives each subscriber its own copy. **Fan-out** is the common pattern: one topic feeding several queues, one for each receiving service, so each works at its own pace and has its own retries.
 
+```sim event-backbone
+Take any reader down. The other two carry on.
+```
+
 ## CQRS: separate reading from writing
 
 **Command query responsibility segregation** uses one model for changes and another for reading.
@@ -63,6 +67,10 @@ It comes in degrees:
 3. A separate store fed by events: a search index, a cache, a graph.
 
 Most systems with a search index already do this. The read side is behind by moments, so after a save, show the user their own change.
+
+```sim split-read-write
+Take the read store down. Orders still go through.
+```
 
 ## Event sourcing: keep the events, not the state
 

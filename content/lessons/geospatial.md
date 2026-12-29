@@ -55,6 +55,9 @@ LIMIT 20;
 | Uneven density, in memory | Quadtree |
 | Demand, prices, movement by area | H3 |
 
+```lab geohash
+```
+
 ## Things that move
 
 Places change rarely. Drivers report every few seconds.

@@ -40,6 +40,9 @@ The insert has to come first and be atomic. "Check, then insert" leaves a gap fo
 
 A network can deliver a message at most once or at least once. Not exactly once, because the confirmation can be lost too. Systems that say "exactly once" mean at-least-once delivery with duplicates ignored. The *effect* happens once.
 
+```lab delivery-guarantees
+```
+
 ## Finding the right key
 
 A good key names the *intention*, not the attempt.

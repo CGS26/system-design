@@ -24,6 +24,9 @@ If booking fails, run the undo steps in reverse. Other people can see the in-bet
 
 Put the step that's hardest to undo last. You can't un-send an email.
 
+```lab commit-or-undo
+```
+
 ## The outbox
 
 Even one service has this problem. It saves an order, then publishes "order placed". If it crashes in between, the rest of the system never hears.

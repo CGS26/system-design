@@ -48,6 +48,9 @@ When answers are poor, look at retrieval first. If the right passage wasn't foun
 | How it behaves or writes | A better prompt, then fine-tuning |
 | What it can do | Tools |
 
+```lab vector-search
+```
+
 ## Tools and agents
 
 You describe functions, the model asks for one with arguments, **your code** runs it and returns the result. An **agent** repeats this until it's finished.
@@ -79,6 +82,10 @@ For 1 million requests a day with 2,000 tokens in and 300 out, you handle 2.3 *b
 3. **Routing.** A small model for easy requests, a large one for hard ones.
 4. **Caching answers** for identical questions. Caching for *similar* questions is risky: "with nuts" and "without nuts" look alike.
 5. **Batch** prices for work that can wait.
+
+```sim ai-assistant
+Take the cache of answers down and watch the model fill up.
+```
 
 ## Running your own
 

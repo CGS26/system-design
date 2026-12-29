@@ -1,7 +1,7 @@
 "use client";
 import { memo, type KeyboardEvent, type PointerEvent } from "react";
 import { GlyphPath } from "./glyph";
-import { KINDS } from "@/lib/sim/kinds";
+import { KINDS, REGIONS } from "@/lib/sim/kinds";
 import { compact, pct } from "@/lib/format";
 import type { Graph, NodeState, SimNode, SimState } from "@/lib/sim/types";
 
@@ -22,8 +22,10 @@ export function statusText(n: SimNode, s?: NodeState): string {
   if (n.dead) return "Down";
   if (!s) return KINDS[n.kind].short;
   if (n.kind === "client") return `${compact(s.in)}/s`;
+  if (n.kind === "scheduler") return s.in > 0 ? `${compact(s.in)} jobs/s` : "Waiting";
   if (s.ok < 0.99) return `Dropping ${compact(s.dropped)}/s`;
   if (n.kind === "queue" && s.queue > 50) return `${compact(s.queue)} waiting`;
+  if (n.kind === "stream" && s.queue > 50) return `${compact(s.queue)} behind`;
   return `${compact(s.in)}/s  ${pct(s.util)}`;
 }
 
@@ -59,7 +61,7 @@ function NodeBoxInner({ node, state, width, selected, target, hint, onPointerDow
       })}
       tabIndex={active ? 0 : undefined}
       role={active ? "button" : undefined}
-      aria-label={active ? `${name}, ${KINDS[node.kind].name}: ${status}.${hint ? ` ${hint}` : ""}` : undefined}
+      aria-label={active ? `${name}, ${KINDS[node.kind].name}${node.region ? ` in region ${REGIONS[node.region]}` : ""}: ${status}.${hint ? ` ${hint}` : ""}` : undefined}
       data-node={node.id}
       style={{ cursor: active ? "pointer" : undefined }}
     >
@@ -76,7 +78,10 @@ function NodeBoxInner({ node, state, width, selected, target, hint, onPointerDow
       <text x={12} y={48} fontSize={12.5} fill={health === "failing" || health === "down" ? "var(--fail)" : health === "hot" ? "var(--load-ink)" : "var(--mute)"} fontWeight={health === "ok" ? 400 : 600} className="num" xmlSpace="preserve">
         {status}
       </text>
-      {node.kind !== "client" && (
+      {(node.region || (node.slow ?? 1) > 1) && (
+        <text x={width - 12} y={48} textAnchor="end" fontSize={12.5} fontWeight={600} fill="var(--ink)">{`${(node.slow ?? 1) > 1 ? `${node.slow}× slow` : ""}${node.region ? ` ${REGIONS[node.region]}` : ""}`}</text>
+      )}
+      {node.kind !== "client" && node.kind !== "scheduler" && (
         <>
           <rect x={12} y={NODE_H - 10} width={width - 24} height={3} rx={1.5} fill="var(--sunk)" />
           <rect x={12} y={NODE_H - 10} width={(width - 24) * util} height={3} rx={1.5}

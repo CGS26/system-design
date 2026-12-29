@@ -14,6 +14,14 @@ describe("codec", () => {
     expect(back.graph.edges).toEqual(d.graph.edges);
     expect(back.traffic).toEqual(d.traffic);
   });
+  it("round-trips every example, with all settings", () => {
+    for (const p of Object.values(PRESETS)) {
+      const d = { graph: structuredClone(p.graph) as Graph, traffic: p.traffic };
+      const back = decode(encode(d))!;
+      expect(back.graph).toEqual(JSON.parse(JSON.stringify(d.graph)));
+      expect(back.traffic).toEqual(d.traffic);
+    }
+  });
   it("drops invalid parts and rejects rubbish", () => {
     expect(decode("%%%")).toBeNull();
     expect(clean({ graph: { nodes: [] } })).toBeNull();
