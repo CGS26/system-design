@@ -3,7 +3,10 @@ import Link from "next/link";
 import { useId } from "react";
 import { Glyph } from "../glyph";
 import { statusText } from "../diagram";
-import { GLOBAL, KINDS, REGIONS, SHARED, edgeProblem, nodeCapacity, nodeCost, shareOf } from "@/lib/sim/kinds";
+import { GLOBAL, KINDS, SHARED, baseOf, capOf, edgeProblem, nodeCapacity, nodeCost, priceOf, shareOf } from "@/lib/sim/kinds";
+import { JUNK_LEAK } from "@/lib/sim/engine";
+import { worldOf } from "@/lib/sim/world";
+import { NumberField } from "./number-field";
 import { compact, ms, pct, usd } from "@/lib/format";
 import type { CacheMode, Graph, SimNode, SimState } from "@/lib/sim/types";
 
@@ -62,12 +65,15 @@ interface Props {
   given?: boolean;
   /** In a challenge, some numbers are earned by design and can't be dialled in. */
   graded?: boolean;
+  /** Opens the list of regions. */
+  onRegions: () => void;
 }
 
-export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, onDelete, given, graded }: Props) {
+export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, onDelete, given, graded, onRegions }: Props) {
   const spec = KINDS[node.kind];
   const st = sim.nodes[node.id];
   const options = graph.nodes.filter((n) => !edgeProblem(graph, node.id, n.id));
+  const crowd = graph.nodes.reduce((a, n) => a + (n.kind === "client" ? n.users ?? 1 : 0), 0);
   const id = useId();
   const store = node.kind === "db" || node.kind === "replica";
   return (
@@ -132,7 +138,32 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
       {["service", "worker", "db", "replica", "nosql", "search", "model", "vector"].includes(node.kind) && (
         <Slider label="Give up waiting after" value={node.wait ?? 1} min={0.1} max={5} step={0.1} text={`${node.wait ?? 1} s`} onChange={(wait) => onChange({ wait })} />
       )}
-      {!given && !GLOBAL.includes(node.kind) && <Pick label="Region" value={String(node.region ?? 0)} options={REGIONS.map((r, i) => [String(i), r] as const)} onChange={(r) => onChange({ region: +r || undefined })} />}
+      {!given && !GLOBAL.includes(node.kind) && (
+        <div>
+          <div className="flex items-baseline justify-between"><label htmlFor={`${id}-region`} className="text-[15px]">Region</label>{!graded && <button className="link min-h-8 text-sm" onClick={onRegions}>Edit regions</button>}</div>
+          <select id={`${id}-region`} className="field mt-1" value={node.region ?? 0} onChange={(e) => onChange({ region: +e.target.value || undefined })}>
+            {worldOf(graph).regions.map((r, i) => <option key={i} value={i}>{r}</option>)}
+          </select>
+        </div>
+      )}
+      {node.kind === "client" && !graded && crowd > (node.users ?? 1) && <Slider label="Share of the traffic" value={node.users ?? 1} min={1} max={20} step={1} text={pct((node.users ?? 1) / crowd)} onChange={(users) => onChange({ users })} />}
+      {node.kind === "waf" && !graded && <Slider label="Junk it misses" value={node.leak ?? JUNK_LEAK} max={0.5} text={pct(node.leak ?? JUNK_LEAK)} onChange={(leak) => onChange({ leak })} />}
+      {!graded && node.kind === "scheduler" && (
+        <>
+          <Slider label="A batch starts every" value={node.every ?? 20} min={5} max={120} step={5} text={`${node.every ?? 20} s`} onChange={(every) => onChange({ every })} />
+          <Slider label="Each batch lasts" value={node.lasts ?? 5} min={1} max={60} step={1} text={`${node.lasts ?? 5} s`} onChange={(lasts) => onChange({ lasts })} />
+        </>
+      )}
+      {!graded && node.kind !== "client" && node.kind !== "scheduler" && (
+        <fieldset key={node.id} className="space-y-2">
+          <legend className="text-[15px] font-medium">Figures for one instance</legend>
+          <p className="text-sm text-mute">Use numbers from your own system or a price list.</p>
+          <NumberField label="Requests a second" unit="/s" min={1} max={1_000_000} value={capOf(node)} onChange={(cap) => onChange({ cap })} />
+          <NumberField label="Time for each" unit="ms" min={0.1} max={10_000} value={baseOf(node)} onChange={(base) => onChange({ base })} />
+          <NumberField label={node.kind === "fn" ? "Cost a month per request/s" : "Cost a month"} unit="$" min={0} max={100_000} value={priceOf(node)} onChange={(price) => onChange({ price })} />
+          {(node.cap ?? node.base ?? node.price) !== undefined && <button className="link min-h-9 text-[15px]" onClick={() => onChange({ cap: undefined, base: undefined, price: undefined })}>Use the standard figures</button>}
+        </fieldset>
+      )}
       {!given && node.kind !== "client" && node.kind !== "scheduler" && <Slider label="Slowdown" value={node.slow ?? 1} min={1} max={20} step={1} text={(node.slow ?? 1) > 1 ? `${node.slow}×` : "None"} onChange={(slow) => onChange({ slow: slow > 1 ? slow : undefined })} />}
 
       {options.length > 0 && (

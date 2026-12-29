@@ -1,5 +1,6 @@
 import { settle, initSim, step } from "./engine";
-import { GLOBAL, KINDS, REGIONS, makeNode as n } from "./kinds";
+import { GLOBAL, KINDS, makeNode as n } from "./kinds";
+import { DEFAULT_WORLD, standard } from "./world";
 import { MORE } from "./challenges-more";
 import { LEVELS, type Level } from "@/lib/curriculum";
 import { pct } from "@/lib/format";
@@ -144,7 +145,8 @@ export function missingPart(g: Graph, c: Challenge): string | null {
 
 export const spikeAt = (t: number, factor = 1) => (t % 24 >= 8 && t % 24 < 16 ? factor : 1);
 
-export function grade(g: Graph, c: Challenge): Verdict {
+export function grade(design: Graph, c: Challenge): Verdict {
+  const g = standard(design);
   const dt = 0.1;
   let worstError = 0;
   let worstP99 = 0;
@@ -195,9 +197,9 @@ export function grade(g: Graph, c: Challenge): Verdict {
   }
   if (goal.regions) {
     const here = (x: SimNode, r: number) => !GLOBAL.includes(x.kind) && x.kind !== "client" && (x.region ?? 0) === r;
-    const used = REGIONS.map((_, r) => r).filter((r) => g.nodes.some((x) => here(x, r)));
+    const used = DEFAULT_WORLD.regions.map((_, r) => r).filter((r) => g.nodes.some((x) => here(x, r)));
     const failed = used.find((r) => settle({ ...g, nodes: g.nodes.map((x) => (here(x, r) ? { ...x, dead: true } : x)) }, c.traffic, 30).metrics.errorRate > goal.maxError);
-    checks.push({ label: "Survives losing any region", actual: used.length < 2 ? "only one region" : failed === undefined ? "yes" : `fails without region ${REGIONS[failed]}`, pass: used.length > 1 && failed === undefined });
+    checks.push({ label: "Survives losing any region", actual: used.length < 2 ? "only one region" : failed === undefined ? "yes" : `fails without region ${DEFAULT_WORLD.regions[failed]}`, pass: used.length > 1 && failed === undefined });
   }
   return { pass: checks.every((k) => k.pass), checks };
 }

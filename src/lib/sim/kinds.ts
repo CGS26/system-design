@@ -34,7 +34,7 @@ export const KINDS: Record<Kind, KindSpec> = {
     about: "Admits requests up to its limit and rejects the rest with a 429, so the systems behind it stay healthy.",
     to: ["lb", "service", "fn", "auth", "monitor"] },
   service: { name: "App server", short: "Stateless", capacity: 1_000, base: 20, cost: 70, max: 60, lesson: "scaling", group: "Compute",
-    about: "Runs your code. Stateless, so you scale it by adding copies. Autoscaling reacts after about three seconds.",
+    about: "Runs your code. Stateless, so you scale it by adding copies. Autoscaling adds them for you, after a short delay.",
     to: ["service", "lb", "gateway", "fn", "cache", "db", "nosql", "replica", "queue", "stream", "blob", "search", "auth", "coord", "model", "vector", "external", "monitor"] },
   cache: { name: "Cache", short: "In memory", capacity: 80_000, base: 1, cost: 120, max: 10, lesson: "caching", group: "Data",
     about: "Answers hot reads from memory. Misses fall through to the database. After a restart it is empty and warms up over several seconds.",
@@ -76,7 +76,7 @@ export const KINDS: Record<Kind, KindSpec> = {
     about: "Keeps an ordered log that many consumers read at their own pace. Unlike a queue, every connected consumer gets every event, so one slow reader doesn't hold up the others.",
     to: ["worker", "fn", "warehouse"] },
   scheduler: { name: "Scheduler", short: "Batch jobs", capacity: 1_000_000, base: 0, cost: 10, max: 1, lesson: "job-scheduling", group: "Messaging",
-    about: "Starts work by the clock, not by user request. It runs a batch for five seconds out of every twenty, like a nightly job sped up.",
+    about: "Starts work by the clock, not by user request. It runs a short batch every so often, like a nightly job sped up.",
     to: ["queue", "stream", "worker", "fn", "service"] },
   auth: { name: "Identity service", short: "Sign-in check", capacity: 10_000, base: 4, cost: 90, max: 10, lesson: "identity", group: "Operations",
     about: "Checks who is calling. Every dynamic request waits for it, so when it's down nobody gets in.",
@@ -105,7 +105,6 @@ export const KINDS: Record<Kind, KindSpec> = {
 };
 
 export const PALETTE = (Object.keys(KINDS) as Kind[]);
-export const REGIONS = ["A", "B", "C"] as const;
 /** Things with no place of their own: they sit wherever their users are. */
 export const GLOBAL: readonly Kind[] = ["dns", "cdn", "waf", "external"];
 /** Optional dependencies a compute node calls for a share of its requests. */
@@ -115,12 +114,17 @@ export const shareOf = (n: SimNode) => n.share ?? NEEDS_SHARE[n.kind] ?? 1;
 /** Dollars a month for each request per second a function serves. */
 export const FN_RATE = 0.5;
 
+/** One instance's figures, using the design's own where it has them. */
+export const capOf = (n: SimNode) => n.cap ?? KINDS[n.kind].capacity;
+export const baseOf = (n: SimNode) => n.base ?? KINDS[n.kind].base;
+export const priceOf = (n: SimNode) => n.price ?? (n.kind === "fn" ? FN_RATE : KINDS[n.kind].cost);
+
 export function nodeCapacity(n: SimNode, instances = n.instances) {
-  return n.dead ? 0 : (KINDS[n.kind].capacity * instances * (n.size ?? 1)) / (n.slow ?? 1);
+  return n.dead ? 0 : (capOf(n) * instances * (n.size ?? 1)) / (n.slow ?? 1);
 }
 export function nodeCost(n: SimNode, st?: NodeState) {
-  if (n.kind === "fn") return n.dead ? 0 : (st?.in ?? 0) * FN_RATE;
-  return KINDS[n.kind].cost * (st?.instances ?? n.instances) * (n.size ?? 1);
+  if (n.kind === "fn") return n.dead ? 0 : (st?.in ?? 0) * priceOf(n);
+  return priceOf(n) * (st?.instances ?? n.instances) * (n.size ?? 1);
 }
 
 /** Explains why an edge is not allowed, or returns null when it is fine. */

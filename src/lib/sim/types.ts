@@ -48,10 +48,43 @@ export interface SimNode {
   standby?: boolean;
   /** DNS only: seconds before clients notice that a target is gone. */
   ttl?: number;
+  /** Your own figures in place of the standard ones: requests a second, milliseconds, and dollars a month, each for one instance. */
+  cap?: number;
+  base?: number;
+  price?: number;
+  /** Users only: how much of the traffic comes from here, relative to other groups. */
+  users?: number;
+  /** Firewall only: share of junk it fails to recognise. */
+  leak?: number;
+  /** Scheduler only: seconds between batches, and how long each lasts. */
+  every?: number;
+  lasts?: number;
 }
 
 export interface SimEdge { from: string; to: string }
-export interface Graph { nodes: SimNode[]; edges: SimEdge[] }
+
+/** Timings that apply across the whole design. */
+export interface Rules {
+  /** Seconds of high load before autoscaling adds instances. */
+  scaleAfter: number;
+  /** How busy autoscaling aims to keep each instance, 0..1. */
+  scaleTarget: number;
+  /** Milliseconds a new function instance takes to start. */
+  coldStart: number;
+  /** Seconds a tripped circuit breaker waits before trying again. */
+  breakerWait: number;
+  /** Milliseconds after which a circuit breaker counts a call as failed. */
+  breakerSlow: number;
+  /** Seconds an empty cache takes to fill. */
+  cacheWarm: number;
+}
+export interface World {
+  regions: string[];
+  /** Round trip in milliseconds between two regions, keyed by index: "0-1". */
+  delay?: Record<string, number>;
+  rules?: Partial<Rules>;
+}
+export interface Graph { nodes: SimNode[]; edges: SimEdge[]; world?: World }
 
 export interface Traffic {
   rps: number;
@@ -63,6 +96,10 @@ export interface Traffic {
   retries: number;
   /** Junk requests per second from attackers. */
   attack?: number;
+  /** How traffic changes over time, how high it goes, and how many seconds each round lasts. */
+  pattern?: Pattern;
+  peak?: number;
+  every?: number;
 }
 
 export type Pattern = "steady" | "daily" | "spikes" | "growth";

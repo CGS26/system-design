@@ -6,6 +6,7 @@ import { Canvas, type Selection } from "./canvas";
 import { Inspector, Slider } from "./inspector";
 import { Library } from "./library";
 import { Pop } from "./pop";
+import { Settings } from "./settings";
 import { Stress } from "./stress";
 import { Spark } from "./spark";
 import { Glyph } from "../glyph";
@@ -14,10 +15,11 @@ import { EMPTY, useStored } from "@/lib/store";
 import { diagnose } from "@/lib/sim/diagnose";
 import { clean, decode, encode, type Design } from "@/lib/sim/codec";
 import { CHALLENGES, fixedIds, grade, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
-import { GROUPS, KINDS, PALETTE, REGIONS, edgeProblem, makeNode } from "@/lib/sim/kinds";
+import { GROUPS, KINDS, PALETTE, edgeProblem, makeNode } from "@/lib/sim/kinds";
 import { PRESETS, isPreset } from "@/lib/sim/presets";
 import { CONCEPTS } from "@/lib/sim/concepts";
-import { PATTERNS } from "@/lib/sim/patterns";
+import { PATTERNS, shapeOf } from "@/lib/sim/patterns";
+import { regionName, rulesOf, worldOf } from "@/lib/sim/world";
 import { tidy } from "@/lib/sim/analyse";
 import { compact, fromLog, ms, pct, toLog, usd } from "@/lib/format";
 import type { Graph, Kind, Metrics, Pattern, SimNode } from "@/lib/sim/types";
@@ -76,9 +78,8 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
   const [selection, setSelection] = useState<Selection>(null);
   const [running, setRunning] = useState(true);
   const [spike, setSpike] = useState(false);
-  const [pattern, setPattern] = useState<Pattern>("steady");
   const [fast, setFast] = useState(false);
-  const [tab, setTab] = useState<"diagnosis" | "stress">("diagnosis");
+  const [tab, setTab] = useState<"diagnosis" | "stress" | "settings">("diagnosis");
   const [pinned, setPinned] = useState<Metrics | null>(null);
   const [fitKey, setFit] = useState(0);
   const [note, setNote] = useState("");
@@ -86,7 +87,12 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
   const [hint, setHint] = useState(false);
   const [solved, setSolved] = useStored<string[]>("solved", EMPTY);
 
-  const shape = useCallback((t: number) => (challenge ? spikeAt(t, challenge.spike) : PATTERNS[pattern].at(t)) * (spike ? 5 : 1), [challenge, pattern, spike]);
+  const wave = shapeOf(traffic);
+  const { peak, every } = wave;
+  const shape = useCallback((t: number) => {
+    const w = shapeOf(traffic);
+    return (challenge ? spikeAt(t, challenge.spike) : w.at(t, w.peak, w.every)) * (spike ? 5 : 1);
+  }, [challenge, traffic, spike]);
   const { sim, history, poke } = useSim(graph, traffic, running, fast ? 4 : 1, shape);
   const factor = shape(sim.t);
   const live = useMemo(() => ({ ...traffic, rps: traffic.rps * factor }), [traffic, factor]);
@@ -133,12 +139,12 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
     if (selection?.type === "edge") {
       const a = graph.nodes.find((n) => n.id === selection.from)!, b = graph.nodes.find((n) => n.id === selection.to)!;
       const node = makeNode(kind, id, 0, 0);
-      const without = { nodes: [...graph.nodes, node], edges: graph.edges.filter((e) => e.from !== a.id || e.to !== b.id) };
+      const without = { ...graph, nodes: [...graph.nodes, node], edges: graph.edges.filter((e) => e.from !== a.id || e.to !== b.id) };
       if (!edgeProblem(without, a.id, id) && !edgeProblem(without, id, b.id)) {
         // Make room by pushing everything downstream along by one step.
         const nodes = graph.nodes.map((n) => (tall ? (n.y >= b.y && b.y - a.y < 200 ? { ...n, y: n.y + 110 } : n) : n.x >= b.x && b.x - a.x < 360 ? { ...n, x: n.x + 200 } : n));
         const spot = tall ? { x: Math.round((a.x + b.x) / 20) * 10, y: a.y + 110 } : { x: a.x + 200, y: Math.round((a.y + b.y) / 20) * 10 };
-        commit({ nodes: [...nodes, { ...node, ...spot }], edges: [...without.edges, { from: a.id, to: id }, { from: id, to: b.id }] });
+        commit({ ...graph, nodes: [...nodes, { ...node, ...spot }], edges: [...without.edges, { from: a.id, to: id }, { from: id, to: b.id }] });
         setSelection({ type: "node", id });
         setFit((f) => f + 1);
         return;
@@ -147,7 +153,7 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
     const from = selection?.type === "node" ? graph.nodes.find((n) => n.id === selection.id) : undefined;
     const bottom = Math.max(...graph.nodes.map((n) => n.y));
     const spot = tall ? freeSpot(from?.x ?? graph.nodes[0].x, from ? from.y + 110 : bottom + 110) : from ? freeSpot(from.x + 200, from.y) : freeSpot(right, graph.nodes[0].y);
-    const next: Graph = { nodes: [...graph.nodes, makeNode(kind, id, spot.x, spot.y)], edges: graph.edges };
+    const next: Graph = { ...graph, nodes: [...graph.nodes, makeNode(kind, id, spot.x, spot.y)], edges: graph.edges };
     const joined = Boolean(from && !edgeProblem(next, from.id, id));
     if (from && joined) next.edges = [...next.edges, { from: from.id, to: id }];
     commit(next);
@@ -162,7 +168,7 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
     else {
       const users = graph.nodes.filter((n) => n.kind === "client");
       if (users.length === 1 && users[0].id === selection.id) return;
-      commit({ nodes: graph.nodes.filter((n) => n.id !== selection.id), edges: graph.edges.filter((e) => e.from !== selection.id && e.to !== selection.id) });
+      commit({ ...graph, nodes: graph.nodes.filter((n) => n.id !== selection.id), edges: graph.edges.filter((e) => e.from !== selection.id && e.to !== selection.id) });
     }
     setSelection(null);
   }, [selection, graph, commit]);
@@ -171,7 +177,7 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
     const spot = freeSpot(n.x, n.y + 110);
     const copy = { ...n, ...spot, id, label: undefined, dead: false };
     const edges = graph.edges.flatMap((e) => (e.from === n.id ? [{ from: id, to: e.to }] : e.to === n.id ? [{ from: e.from, to: id }] : []));
-    commit({ nodes: [...graph.nodes, copy], edges: [...graph.edges, ...edges] });
+    commit({ ...graph, nodes: [...graph.nodes, copy], edges: [...graph.edges, ...edges] });
     setSelection({ type: "node", id });
     setFit((f) => f + 1);
   };
@@ -204,7 +210,7 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
 
   const given = challenge ? fixedIds(challenge) : [];
   const parts = graph.nodes.filter((n) => n.kind !== "client");
-  const regions = REGIONS.map((_, i) => i).filter((i) => parts.some((n) => (n.region ?? 0) === i));
+  const regions = worldOf(graph).regions.map((_, i) => i).filter((i) => parts.some((n) => (n.region ?? 0) === i));
   const harm = (hit: (n: SimNode) => boolean, p: Partial<SimNode>, say: string) => {
     commit({ ...graph, nodes: graph.nodes.map((n) => (n.kind !== "client" && hit(n) ? { ...n, ...p } : n)) });
     setNote(say);
@@ -217,12 +223,12 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
       const v = anyOf(up);
       if (v) harm((n) => n.id === v.id, { dead: true }, `${v.label ?? v.id} is down.`);
     }, parts.some((n) => !n.dead)],
-    ["Empty every cache", "Like a restart or a bad key change. They refill over eight seconds.", () => {
+    ["Empty every cache", `Like a restart or a bad key change. They refill over ${rulesOf(graph).cacheWarm} seconds.`, () => {
       poke((s) => ({ ...s, nodes: Object.fromEntries(Object.entries(s.nodes).map(([id, st]) => [id, graph.nodes.some((n) => n.id === id && (n.kind === "cache" || n.kind === "cdn")) ? { ...st, warm: 0 } : st])) }));
       setNote("Every cache is empty and refilling.");
     }, parts.some((n) => n.kind === "cache" || n.kind === "cdn")],
     ["Make the databases 5× slower", "A missing index, or a backup at the wrong time.", () => harm(stores, { slow: 5 }, "Databases are running five times slower."), parts.some(stores)],
-    ...(regions.length > 1 ? regions.map((r): [string, string, () => void, boolean] => [`Lose region ${REGIONS[r]}`, "Everything in it goes dark at once.", () => harm((n) => (n.region ?? 0) === r && !["dns", "cdn", "waf", "external"].includes(n.kind), { dead: true }, `Region ${REGIONS[r]} is gone.`), true]) : []),
+    ...(regions.length > 1 ? regions.map((r): [string, string, () => void, boolean] => [`Lose region ${regionName(graph, r)}`, "Everything in it goes dark at once.", () => harm((n) => (n.region ?? 0) === r && !["dns", "cdn", "waf", "external"].includes(n.kind), { dead: true }, `Region ${regionName(graph, r)} is gone.`), true]) : []),
   ];
   const broken = parts.some((n) => n.dead || ((n.slow ?? 1) > 1 && !given.includes(n.id)));
   const repair = () => {
@@ -263,7 +269,7 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
           <Library solved={solved} />
           <button className="btn btn-soft btn-sm" onClick={() => dispatch({ type: "undo" })} disabled={!hist.past.length}>Undo</button>
           <button className="btn btn-soft btn-sm" onClick={() => dispatch({ type: "redo" })} disabled={!hist.future.length}>Redo</button>
-          <button className="btn btn-soft btn-sm" onClick={() => { commit({ nodes: graph.nodes.filter((n) => n.kind === "client" || given.includes(n.id)), edges: [] }); setSelection(null); setFit((f) => f + 1); }}>Clear</button>
+          <button className="btn btn-soft btn-sm" onClick={() => { commit({ ...graph, nodes: graph.nodes.filter((n) => n.kind === "client" || given.includes(n.id)), edges: [] }); setSelection(null); setFit((f) => f + 1); }}>Clear</button>
           <button className="btn btn-soft btn-sm" onClick={() => { commit(tidy(graph, tall)); setFit((f) => f + 1); }}>Tidy</button>
           <button className="btn btn-soft btn-sm" onClick={share}>Copy link</button>
         </div>
@@ -273,8 +279,8 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
       <aside className="order-4 bg-panel p-5 lg:order-none lg:overflow-y-auto" aria-label="Details">
         {node ? (
           <>
-            <button className="link mb-4 min-h-8 text-sm" onClick={() => setSelection(null)}>Back to {challenge ? "the challenge" : tab === "stress" ? "the stress test" : "the diagnosis"}</button>
-            <Inspector node={node} graph={graph} sim={sim} onChange={(p) => patch(node.id, p)} onConnect={(to) => connect(node.id, to)} onDuplicate={() => duplicate(node)} onDelete={remove} given={given.includes(node.id)} graded={Boolean(challenge)} />
+            <button className="link mb-4 min-h-8 text-sm" onClick={() => setSelection(null)}>Back to {challenge ? "the challenge" : tab === "stress" ? "the stress test" : tab === "settings" ? "settings" : "the diagnosis"}</button>
+            <Inspector node={node} graph={graph} sim={sim} onChange={(p) => patch(node.id, p)} onConnect={(to) => connect(node.id, to)} onDuplicate={() => duplicate(node)} onDelete={remove} given={given.includes(node.id)} graded={Boolean(challenge)} onRegions={() => { setSelection(null); setTab("settings"); }} />
           </>
         ) : (
           <div className="space-y-6">
@@ -308,9 +314,10 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
               <div><h2 className="text-2xl">{CONCEPTS[preset as keyof typeof CONCEPTS].title}</h2><p className="mt-1.5">{CONCEPTS[preset as keyof typeof CONCEPTS].about}</p></div>
             )}
             <div className="flex gap-1 rounded-lg bg-sunk p-1">
-              {([["diagnosis", "Diagnosis"], ["stress", "Stress test"]] as const).map(([k, name]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`min-h-9 grow rounded-md text-[15px] ${tab === k ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{name}</button>)}
+              {([["diagnosis", "Diagnosis"], ["stress", "Stress test"], ["settings", "Settings"]] as const).filter(([k]) => k !== "settings" || !challenge).map(([k, name]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`min-h-9 grow rounded-md text-[15px] ${tab === k ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{name}</button>)}
             </div>
             {tab === "stress" && <Stress graph={graph} traffic={traffic} sim={sim} pinned={pinned} onPin={setPinned} onSelect={(id) => setSelection({ type: "node", id })} />}
+            {tab === "settings" && !challenge && <Settings graph={graph} onChange={commit} onNote={setNote} />}
             {tab === "diagnosis" && <div>
               <h2 className="sr-only">Diagnosis</h2>
               <ul className="space-y-4">
@@ -326,7 +333,7 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
                 ))}
               </ul>
             </div>}
-            {!challenge && <p className="text-sm text-mute">Your design saves in this browser. Capacities and prices are rounded, illustrative figures for learning, not vendor quotes.</p>}
+            {!challenge && <p className="text-sm text-mute">Your design saves in this browser. Standard capacities and prices are rounded figures for learning, not vendor quotes. You can replace them with your own.</p>}
           </div>
         )}
       </aside>
@@ -350,10 +357,16 @@ function Bench({ challenge, preset }: { challenge?: Challenge; preset: string })
                       <fieldset>
                         <legend className="text-[15px]">Over time</legend>
                         <div className="mt-1 grid grid-cols-2 gap-1 rounded-lg bg-sunk p-1">
-                          {(Object.keys(PATTERNS) as Pattern[]).map((k) => <button key={k} aria-pressed={k === pattern} onClick={() => setPattern(k)} className={`min-h-9 rounded-md text-[15px] ${k === pattern ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{PATTERNS[k].name}</button>)}
+                          {(Object.keys(PATTERNS) as Pattern[]).map((k) => <button key={k} aria-pressed={k === (traffic.pattern ?? "steady")} onClick={() => setTraffic((t) => ({ ...t, pattern: k, peak: undefined, every: undefined }))} className={`min-h-9 rounded-md text-[15px] ${k === (traffic.pattern ?? "steady") ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{PATTERNS[k].name}</button>)}
                         </div>
-                        <p className="mt-1.5 text-sm text-mute">{PATTERNS[pattern].about}</p>
+                        <p className="mt-1.5 text-sm text-mute">{wave.about(peak, every)}</p>
                       </fieldset>
+                      {(traffic.pattern ?? "steady") !== "steady" && (
+                        <>
+                          <Slider label="Peak" value={peak} min={1.5} max={20} step={0.5} text={`${peak}×`} onChange={(v) => setTraffic((t) => ({ ...t, peak: v }))} />
+                          <Slider label="Repeats every" value={every} min={10} max={120} step={2} text={`${every} s`} onChange={(v) => setTraffic((t) => ({ ...t, every: v }))} />
+                        </>
+                      )}
                       <Slider label="Requests that read" value={traffic.read} text={pct(traffic.read)} onChange={(read) => setTraffic((t) => ({ ...t, read }))} />
                       <Slider label="Reads for static files" value={traffic.static} text={pct(traffic.static)} onChange={(v) => setTraffic((t) => ({ ...t, static: v }))} />
                       <Slider label="Retries on failure" value={traffic.retries} max={5} step={1} text={String(traffic.retries)} onChange={(retries) => setTraffic((t) => ({ ...t, retries }))} />

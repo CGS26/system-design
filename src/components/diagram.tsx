@@ -1,7 +1,8 @@
 "use client";
 import { memo, type KeyboardEvent, type PointerEvent } from "react";
 import { GlyphPath } from "./glyph";
-import { KINDS, REGIONS } from "@/lib/sim/kinds";
+import { GLOBAL, KINDS } from "@/lib/sim/kinds";
+import { regionCode, regionName } from "@/lib/sim/world";
 import { compact, pct } from "@/lib/format";
 import type { Graph, NodeState, SimNode, SimState } from "@/lib/sim/types";
 
@@ -29,8 +30,17 @@ export function statusText(n: SimNode, s?: NodeState): string {
   return `${compact(s.in)}/s  ${pct(s.util)}`;
 }
 
+/** The home region goes unmarked until a design names its own or spreads out over several. */
+export function placeOf(g: Graph, n: SimNode) {
+  if (GLOBAL.includes(n.kind) || (!n.region && !(g.world && g.nodes.some((x) => x.region)))) return {};
+  return { place: regionCode(g, n.region), placeName: regionName(g, n.region) };
+}
+
 interface NodeProps {
   node: SimNode;
+  /** Where it runs: a short code to draw and a full name to read out. */
+  place?: string;
+  placeName?: string;
   state?: NodeState;
   width: number;
   selected?: boolean;
@@ -41,7 +51,7 @@ interface NodeProps {
   onActivate?: (id: string) => void;
 }
 
-function NodeBoxInner({ node, state, width, selected, target, hint, onPointerDown, onPort, onActivate }: NodeProps) {
+function NodeBoxInner({ node, place, placeName, state, width, selected, target, hint, onPointerDown, onPort, onActivate }: NodeProps) {
   const health = healthOf(node, state);
   const name = node.label ?? node.id;
   const status = statusText(node, state);
@@ -61,7 +71,7 @@ function NodeBoxInner({ node, state, width, selected, target, hint, onPointerDow
       })}
       tabIndex={active ? 0 : undefined}
       role={active ? "button" : undefined}
-      aria-label={active ? `${name}, ${KINDS[node.kind].name}${node.region ? ` in region ${REGIONS[node.region]}` : ""}: ${status}.${hint ? ` ${hint}` : ""}` : undefined}
+      aria-label={active ? `${name}, ${KINDS[node.kind].name}${placeName ? ` in region ${placeName}` : ""}: ${status}.${hint ? ` ${hint}` : ""}` : undefined}
       data-node={node.id}
       style={{ cursor: active ? "pointer" : undefined }}
     >
@@ -78,8 +88,8 @@ function NodeBoxInner({ node, state, width, selected, target, hint, onPointerDow
       <text x={12} y={48} fontSize={12.5} fill={health === "failing" || health === "down" ? "var(--fail)" : health === "hot" ? "var(--load-ink)" : "var(--mute)"} fontWeight={health === "ok" ? 400 : 600} className="num" xmlSpace="preserve">
         {status}
       </text>
-      {(node.region || (node.slow ?? 1) > 1) && (
-        <text x={width - 12} y={48} textAnchor="end" fontSize={12.5} fontWeight={600} fill="var(--ink)">{`${(node.slow ?? 1) > 1 ? `${node.slow}× slow` : ""}${node.region ? ` ${REGIONS[node.region]}` : ""}`}</text>
+      {(place || (node.slow ?? 1) > 1) && (
+        <text x={width - 12} y={48} textAnchor="end" fontSize={12.5} fontWeight={600} fill="var(--ink)">{[(node.slow ?? 1) > 1 && `${node.slow}×${place && place.length > 1 ? "" : " slow"}`, place].filter(Boolean).join(" ")}</text>
       )}
       {node.kind !== "client" && node.kind !== "scheduler" && (
         <>
@@ -182,7 +192,7 @@ function Fitted({ graph, frame = graph, sim, vertical, onNode, hint }: { graph: 
         return <Wire key={k} d={wirePath(a, b, width, vertical)} rate={sim?.flow[k] ?? 0} bad={bad} />;
       })}
       {placed.map((n) => (
-        <NodeBox key={n.id} node={n} state={sim?.nodes[n.id]} width={width} onActivate={n.kind === "client" ? undefined : onNode} hint={hint} />
+        <NodeBox {...placeOf(graph, n)} key={n.id} node={n} state={sim?.nodes[n.id]} width={width} onActivate={n.kind === "client" ? undefined : onNode} hint={hint} />
       ))}
     </svg>
   );

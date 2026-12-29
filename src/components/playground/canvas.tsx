@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { HatchDef, NODE_H, NODE_W, NodeBox, Wire, healthOf, wirePath } from "../diagram";
+import { HatchDef, NODE_H, NODE_W, NodeBox, Wire, healthOf, placeOf, wirePath } from "../diagram";
 import { edgeProblem } from "@/lib/sim/kinds";
 import type { Graph, SimState } from "@/lib/sim/types";
 
@@ -136,7 +136,7 @@ export function Canvas({ graph, sim, selection, onSelect, onMove, onMoveStart, o
           })}
           {from && wire && <path d={`M${from.x + NODE_W} ${from.y + NODE_H / 2}L${wire.x} ${wire.y}`} stroke="var(--ink)" strokeWidth={2} strokeDasharray="4 4" fill="none" />}
           {graph.nodes.map((n) => (
-            <NodeBox key={n.id} node={n} state={sim.nodes[n.id]} width={NODE_W} selected={selection?.type === "node" && selection.id === n.id}
+            <NodeBox key={n.id} node={n} {...placeOf(graph, n)} state={sim.nodes[n.id]} width={NODE_W} selected={selection?.type === "node" && selection.id === n.id}
               target={wire?.over === n.id && !edgeProblem(graph, wire.from, n.id)}
               onPointerDown={(e, id) => { const p = world(e); onSelect({ type: "node", id }); start(e, { mode: "node", id, dx: p.x - n.x, dy: p.y - n.y, moved: false }); }}
               onPort={(e, id) => start(e, { mode: "wire", from: id })}

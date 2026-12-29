@@ -1,4 +1,5 @@
-import { GLOBAL, KINDS, nodeCapacity, nodeCost, shareOf } from "./kinds";
+import { GLOBAL, KINDS, baseOf, capOf, nodeCapacity, nodeCost, shareOf } from "./kinds";
+import { delayOf, rulesOf, worldOf } from "./world";
 import type { Graph, Kind, Metrics, NodeState, SimNode, SimState, Traffic } from "./types";
 
 /**
@@ -20,15 +21,10 @@ const COMPUTE: Kind[] = ["service", "fn"];
 /** Anything that can receive a user's request and pass it on. */
 const ORIGIN: Kind[] = ["dns", "waf", "lb", "gateway", "socket", "service", "fn"];
 const PASS: Kind[] = ["dns", "waf", "lb", "gateway", "socket"];
-const CROSS_REGION = 80; // extra milliseconds for a call to another region
-const JUNK_LEAK = 0.03; // junk a firewall fails to recognise
+export const JUNK_LEAK = 0.03; // junk a firewall fails to recognise
 const COALESCE = 0.2; // writes left after a write-behind cache merges repeats
-const BREAKER_SECONDS = 5;
-const COLD_START = 600;
-const CALL_TIMEOUT = 1_000; // a breaker also gives up on calls slower than this
 const MAX_WAIT = 1; // seconds a request will sit in a node's queue before timing out
 const WRITE_COST = 2; // a database write costs this many reads
-const WARM_SECONDS = 8;
 const DEAD: Path = { ok: 0, p50: 0, p99: 0, deg: 0 };
 const FREE: Path = { ok: 1, p50: 0, p99: 0, deg: 0 };
 /** One step after another: both must succeed and the delays add up. */
@@ -68,6 +64,7 @@ export function initSim(g: Graph): SimState {
 }
 
 export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimState {
+  const world = worldOf(g), rules = rulesOf(g);
   const byId = new Map(g.nodes.map((n) => [n.id, n]));
   const outs = new Map<string, SimNode[]>(g.nodes.map((n) => [n.id, []]));
   for (const e of g.edges) {
@@ -109,7 +106,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     const caller = g.edges.find((e) => e.to === id && region[e.from] !== undefined);
     region[id] = GLOBAL.includes(n.kind) ? (caller ? region[caller.from] : 0) : n.region ?? 0;
   }
-  const hop = (a: string, b: string) => (GLOBAL.includes(byId.get(b)!.kind) || region[a] === region[b] ? 0 : CROSS_REGION);
+  const hop = (a: string, b: string) => (GLOBAL.includes(byId.get(b)!.kind) ? 0 : delayOf(world, region[a], region[b]));
   /** Hit ratio a cache delivers right now, allowing for warm-up and overload. */
   const hitOf = (c: SimNode) => (c.dead ? 0 : (c.hit ?? 0) * st[c.id].warm * (prev.nodes[c.id]?.ok ?? 1));
   const missOf = (caches: SimNode[]) =>
@@ -143,14 +140,14 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
   const drainOf = (w: SimNode) => nodeCapacity(w, w.kind === "fn" ? w.instances : st[w.id].instances);
   const behind = (cs: SimNode[]) => cs.length > 0 && cs[0].mode === "behind";
   /** Failing, or so slow that callers would have given up. */
-  const sick = (id: string) => (prev.nodes[id]?.path ?? 1) < 0.6 || (prev.nodes[id]?.p50 ?? 0) > CALL_TIMEOUT;
+  const sick = (id: string) => (prev.nodes[id]?.path ?? 1) < 0.6 || (prev.nodes[id]?.p50 ?? 0) > rules.breakerSlow;
   const OPTIONAL: Kind[] = ["search", "model", "vector", "external", "service", "fn", "lb", "gateway"];
   for (const n of g.nodes) {
     if (n.dead) st[n.id].downFor += dt; else st[n.id].downFor = 0;
     if (!n.breaker || !COMPUTE.includes(n.kind)) { st[n.id].open = {}; continue; }
     for (const d of of(n.id, ...OPTIONAL)) {
       const left = (st[n.id].open[d.id] ?? 0) - dt;
-      st[n.id].open[d.id] = left > 0 ? left : sick(d.id) ? BREAKER_SECONDS : 0;
+      st[n.id].open[d.id] = left > 0 ? left : sick(d.id) ? rules.breakerWait : 0;
     }
   }
   /** While a breaker is open, only a trickle gets through to test the dependency. */
@@ -172,19 +169,19 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     const f = inflow[id];
 
     if (n.kind === "client") {
-      const clients = g.nodes.filter((x) => x.kind === "client").length;
+      const portion = (n.users ?? 1) / g.nodes.reduce((a, x) => a + (x.kind === "client" ? x.users ?? 1 : 0), 0);
       const { files, dynamic } = split(of(id, "cdn", ...ORIGIN));
-      const total = offered / clients;
+      const total = offered * portion;
       spread(id, files, "s", total * mix.s);
       spread(id, dynamic, "r", total * mix.r);
       spread(id, dynamic, "w", total * mix.w);
-      spread(id, dynamic, "x", (traffic.attack ?? 0) / clients);
+      spread(id, dynamic, "x", (traffic.attack ?? 0) * portion);
       s.in = total;
       continue;
     }
 
     if (n.kind === "scheduler") {
-      const running = !n.dead && prev.t % 20 < 5;
+      const running = !n.dead && prev.t % (n.every ?? 20) < (n.lasts ?? 5);
       s.in = running ? n.rate ?? 0 : 0;
       s.ok = n.dead ? 0 : 1;
       spread(id, alive(of(id, "queue", "stream", "worker", "service", "fn")), "w", s.in);
@@ -197,7 +194,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
       Object.assign(s, { util: 0, queue: 0, dropped: arriving, ok: 0, warm: 0, p50: 0, p99: 0, cold: 0, lag: {} });
       continue;
     }
-    s.warm = clamp(s.warm + dt / WARM_SECONDS, 0, 1);
+    s.warm = clamp(s.warm + dt / rules.cacheWarm, 0, 1);
 
     admitted[id] = 1;
     if (n.kind === "gateway" && n.limit !== undefined && arriving > n.limit) {
@@ -208,11 +205,11 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
 
     // Autoscaling moves toward 60% utilisation, up quickly and down slowly.
     if (n.autoscale) {
-      const want = clamp(Math.ceil(arriving / (KINDS[n.kind].capacity * 0.6)), n.instances, KINDS[n.kind].max);
+      const want = clamp(Math.ceil(arriving / (capOf(n) * rules.scaleTarget)), n.instances, KINDS[n.kind].max);
       if (want === s.instances) s.scaleClock = 0;
       else {
         s.scaleClock += dt;
-        if (s.scaleClock >= (want > s.instances ? 3 : 10)) {
+        if (s.scaleClock >= (want > s.instances ? rules.scaleAfter : Math.max(10, rules.scaleAfter))) {
           s.instances = want;
           s.scaleClock = 0;
         }
@@ -220,7 +217,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     }
 
     if (n.kind === "fn") {
-      const want = clamp(Math.ceil(arriving / (KINDS.fn.capacity * 0.9)), 1, n.instances);
+      const want = clamp(Math.ceil(arriving / (capOf(n) * 0.9)), 1, n.instances);
       const had = prev.nodes[id]?.in ? prev.nodes[id].instances : 0;
       s.cold = want > had * 1.1 ? 1 : Math.max(0, s.cold - dt / 2);
       s.instances = want;
@@ -228,7 +225,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
 
     const isStore = n.kind === "db" || n.kind === "replica";
     const cap = nodeCapacity(n, s.instances);
-    const base = KINDS[n.kind].base * (n.slow ?? 1) * (n.quorum ? 1.6 : 1);
+    const base = baseOf(n) * (n.slow ?? 1) * (n.quorum ? 1.6 : 1);
 
     if (n.kind === "queue") {
       const workers = consumers(id);
@@ -288,14 +285,14 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     const wait = Math.min(patience, (base * Math.pow(rho, Math.sqrt(2 * (slots + 1)))) / (slots * (1 - rho)));
     const stuck = (s.queue / cap) * 1000;
     s.p50 = base + wait * 0.7 + stuck;
-    s.p99 = base * 2.5 + Math.min(patience, wait * 4.6) + stuck + s.cold * COLD_START;
+    s.p99 = base * 2.5 + Math.min(patience, wait * 4.6) + stuck + s.cold * rules.coldStart;
 
     const pass = work > 0 ? Math.min(1, done / work) : 0;
     const o: Flow = {
       s: f.s * admitted[id] * pass,
       r: f.r * admitted[id] * pass,
       w: f.w * admitted[id] * pass,
-      x: f.x * admitted[id] * pass * (n.kind === "waf" ? JUNK_LEAK : 1),
+      x: f.x * admitted[id] * pass * (n.kind === "waf" ? n.leak ?? JUNK_LEAK : 1),
     };
     const all = o.s + o.r + o.w + o.x;
     for (const m of of(id, "monitor")) send(id, m.id, "w", all);
@@ -384,7 +381,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     return {
       ok: 1,
       p50: tripped ? 0 : share * p.p50,
-      p99: tripped || share <= 0.01 ? 0 : Math.min(p.p99, CALL_TIMEOUT),
+      p99: tripped || share <= 0.01 ? 0 : Math.min(p.p99, rules.breakerSlow),
       deg: share * (tripped ? 1 : 1 - p.ok * (1 - p.deg)),
     };
   };

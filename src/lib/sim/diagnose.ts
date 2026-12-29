@@ -1,3 +1,4 @@
+import { delayOf, rulesOf, worldOf } from "./world";
 import { KINDS } from "./kinds";
 import { compact, ms, pct } from "@/lib/format";
 import type { Graph, SimState, Traffic } from "./types";
@@ -63,7 +64,7 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
       else if (readHeavy) out.push({ level, title, detail: "Reads that miss the cache still add up. Raise the hit ratio or add a read replica.", lesson: "replication", node: n.id });
       else out.push({ level, title, detail: "Writes are the problem, so caches and replicas won't help. Use a bigger size, buffer bursts with a queue, or connect a second database to shard.", lesson: "sharding", node: n.id });
     } else if (n.kind === "service") {
-      out.push({ level, title, detail: n.autoscale ? "Autoscaling is catching up. It takes about three seconds to add servers." : "App servers are stateless, so add instances or turn on autoscaling.", lesson: "scaling", node: n.id });
+      out.push({ level, title, detail: n.autoscale ? `Autoscaling is catching up. It waits ${rulesOf(g).scaleAfter} seconds before adding servers.` : "App servers are stateless, so add instances or turn on autoscaling.", lesson: "scaling", node: n.id });
     } else if (n.kind === "fn") {
       out.push({ level, title, detail: "It has hit its limit on simultaneous copies. Raise the limit, or move steady traffic to app servers, which cost far less when busy.", lesson: "serverless", node: n.id });
     } else if (n.kind === "nosql") {
@@ -91,8 +92,9 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
   if (s.metrics.degraded > 0.01)
     out.push({ level: "warn", title: `${pct(s.metrics.degraded)} of answers are missing something`, detail: "A dependency isn't answering and the app is carrying on without it. That's the plan working, but it still needs fixing.", lesson: "resilience" });
   const site = (n: Graph["nodes"][number]) => n.region ?? 0;
+  const inOf = (id: string) => site(g.nodes.find((n) => n.id === id)!);
   const far = g.edges.find((e) => { const a = g.nodes.find((n) => n.id === e.from)!, b = g.nodes.find((n) => n.id === e.to)!; return ["service", "fn"].includes(a.kind) && ["cache", "auth", "nosql"].includes(b.kind) && site(a) !== site(b) && (s.flow[`${e.from}>${e.to}`] ?? 0) > 1; });
-  if (far) out.push({ level: "warn", title: `${name(far.from)} calls ${name(far.to)} in another region`, detail: "Each trip adds about 80 ms. Put a copy of what it needs in its own region.", lesson: "multi-region", node: far.to });
+  if (far) out.push({ level: "warn", title: `${name(far.from)} calls ${name(far.to)} in another region`, detail: `Each trip adds about ${delayOf(worldOf(g), inOf(far.from), inOf(far.to))} ms. Put a copy of what it needs in its own region.`, lesson: "multi-region", node: far.to });
   if (s.metrics.throttled > 0.01)
     out.push({ level: "warn", title: `The gateway is rejecting ${pct(s.metrics.throttled)} of requests`, detail: "Those users get a quick 429 instead of a timeout. Raise the limit if the back end has room.", lesson: "rate-limiting" });
   if (traffic.static > 0.5 && !kinds.has("cdn") && traffic.rps > 2_000)
