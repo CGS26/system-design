@@ -1,6 +1,6 @@
 # Loadbearing
 
-Learn system design by breaking systems. A free Next.js site with 82 in-depth lessons, a live architecture playground with 27 kinds of component and 17 graded challenges, 26 labs, 24 case studies, a glossary, a cheat sheet, a capacity estimator, five learning paths and eight mock interviews with a score. There is no backend and no account: progress is kept in the visitor's browser.
+Learn system design by breaking systems. A free Next.js site with 82 in-depth lessons, a live architecture playground with 27 kinds of component and 17 graded challenges, 26 labs, 33 case studies, a glossary, a cheat sheet, a capacity estimator, five learning paths and eight mock interviews with a score. There is no backend and no account: progress is kept in the visitor's browser.
 
 ## Run it
 
@@ -33,6 +33,8 @@ When deploying anywhere other than Vercel, set `NEXT_PUBLIC_SITE_URL` so the sit
 | `src/lib/sim/concepts.ts` | One design per concept, shown in the playground and in lessons |
 | `src/lib/sim/challenges.ts`, `challenges-more.ts` | Playground challenges and their grading |
 | `src/lib/sim/analyse.ts` | The stress test, cost breakdown and tidy layout |
+| `src/lib/sim/build.ts` | Where a new part goes, and the one-click fixes in the advice |
+| `src/components/playground` | The playground screen: canvas, parts list, controls, advice |
 | `src/lib/sim/diagnose.ts` | Turns simulator state into plain-language advice |
 | `src/lib/algos.ts`, `algos-more.ts` | Algorithms behind the labs |
 

@@ -29,7 +29,8 @@ export const LESSON_ORDER: string[] = TRACKS.flatMap((t) => [...t.lessons]);
 export const CASE_ORDER = [
   "blog", "todo-app", "url-shortener", "pastebin", "weather-app", "photo-gallery", "small-shop", "poll",
   "rate-limiter", "leaderboard", "typeahead", "notifications", "news-feed", "chat", "video", "web-crawler",
-  "file-sync", "ticketing", "payments", "ride-hailing", "collaborative-editor", "metrics-platform", "key-value-store", "stock-exchange",
+  "nearby-places", "hotel-booking", "online-judge",
+  "file-sync", "ticketing", "payments", "ride-hailing", "food-delivery", "email-service", "maps", "web-search", "ad-clicks", "ai-chat", "collaborative-editor", "metrics-platform", "key-value-store", "stock-exchange",
 ];
 export const LEVELS = [
   { name: "Beginner", about: "Everyday products on one or two servers. New words are explained as they come up." },

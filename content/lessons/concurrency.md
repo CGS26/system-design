@@ -72,6 +72,16 @@ Sending a file the simple way copies it from the kernel to your program and back
 
 **Copy-on-write** shares one copy until somebody changes it. Redis saves a snapshot by cloning its process this way. The clone costs little until writes arrive, and then memory use climbs.
 
+## Not losing track of tasks
+
+Starting a task is easy. Knowing when it ended, or that it failed, is where bugs hide. A forgotten task keeps a connection open, and its error goes nowhere.
+
+*Structured concurrency* is one rule: a task can't outlive the block that started it. If you load a profile and its orders together, both finish before you go on. If one fails, the other is cancelled and you see the error. Kotlin, Swift, Python's `TaskGroup` and recent Java support it directly.
+
+Pass a deadline down as well. When the user has 800 ms left, every task below should know it, and stop when it's gone.
+
+One more trap is *priority inversion*. An urgent task waits for a lock held by an unimportant one, which itself never gets to run. Hold locks briefly, and don't share them between urgent and background work.
+
 ## Three ways to structure it
 
 - **Shared memory with locks.** Fast, and easy to get wrong.

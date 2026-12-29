@@ -99,13 +99,13 @@ function NodeBoxInner({ node, place, placeName, state, width, selected, target, 
         </>
       )}
       {onPort && KINDS[node.kind].to.length > 0 && (
-        <circle cx={width} cy={NODE_H / 2} r={7} fill="var(--ink)" stroke="var(--bg)" strokeWidth={3} style={{ cursor: "crosshair" }}
-          onPointerDown={(e) => onPort(e, node.id)} data-port>
-          <title>Drag to connect</title>
-        </circle>
+        <g pointerEvents="none">
+          <circle cx={width} cy={NODE_H / 2} r={selected ? 11 : 7} fill="var(--ink)" stroke="var(--bg)" strokeWidth={3} />
+          {selected && <path d={`M${width - 4.5} ${NODE_H / 2}h9M${width} ${NODE_H / 2 - 4.5}v9`} stroke="var(--bg)" strokeWidth={1.8} strokeLinecap="round" />}
+        </g>
       )}
       {onPort && KINDS[node.kind].to.length > 0 && (
-        <circle cx={width} cy={NODE_H / 2} r={18} fill="transparent" style={{ cursor: "crosshair" }} onPointerDown={(e) => onPort(e, node.id)} />
+        <circle cx={width} cy={NODE_H / 2} r={18} fill="transparent" style={{ cursor: "crosshair" }} onPointerDown={(e) => onPort(e, node.id)} data-port><title>Click to add what comes next, or drag to connect</title></circle>
       )}
     </g>
   );

@@ -85,6 +85,16 @@ Copying is the easiest, so start there. Splitting by data is the only one that s
 
 Each step costs more than the one before. Many teams jump to step 6 and find they were missing an index.
 
+## Why ten servers aren't ten times faster
+
+Two things get in the way as you add machines.
+
+**Waiting.** Some work has to go one at a time, such as taking a lock. If 5% of a job can't be shared, no number of machines makes it more than 20 times faster. That's *Amdahl's law*: the limit is 1 ÷ 0.05.
+
+**Talking.** Machines that must agree have to message each other. Four machines have 6 pairs, and forty have 780. At some point another machine adds more talking than work, and the whole gets *slower*. Adding this second cost gives the *universal scalability law*.
+
+You'll recognise it in a load test. Throughput climbs, flattens, then bends down. When it bends down, adding servers is the wrong fix. Find what they share and make them share less: split the lock, shard the data, or let each server keep its own copy.
+
 ## Finding the next bottleneck
 
 There is always exactly one tightest point. Widening anything else does nothing. When you relieve it, another appears elsewhere. So work in a loop: load test, find the first thing to saturate, fix it, repeat. Stop when you've reached the load you need plus some room.

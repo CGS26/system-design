@@ -27,7 +27,7 @@ export function Library({ solved, current }: { solved: string[]; current?: strin
   }[tab];
   return (
     <>
-      <button className="btn btn-main btn-sm" onClick={() => box.current?.showModal()}>Open a design</button>
+      <button id="open-design" className="btn btn-main btn-sm" onClick={() => box.current?.showModal()}>Open</button>
       <dialog ref={box} aria-label="Open a design" onClick={(e) => { if (e.target === box.current) box.current.close(); }}
         className="m-auto h-[min(720px,88dvh)] w-[min(860px,94vw)] rounded-2xl bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/50">
         <div className="flex h-full flex-col">

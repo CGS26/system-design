@@ -369,6 +369,114 @@ export const PRESETS = {
       edges: edges("clients>lb lb>router router>node-a router>node-b router>node-c"),
     },
   },
+
+  "nearby-places": {
+    title: "Nearby places",
+    traffic: mix(9_000, 0.98, 0.3),
+    graph: {
+      nodes: [
+        n("client", "phones", 0, R), n("cdn", "cdn", C, R), n("lb", "lb", 2 * C, R), n("service", "search", 3 * C, R, { instances: 13 }), n("cache", "details", 4 * C, 0, { hit: 0.9 }),
+        n("db", "places-db", 4 * C, R, { size: 2 }), n("replica", "copy-1", 5 * C, 0, { size: 2 }), n("replica", "copy-2", 5 * C, 2 * R, { size: 2 }), n("queue", "reviews", 3 * C, 2 * R), n("worker", "ratings", 4 * C, 2 * R, { instances: 2 }),
+      ],
+      edges: edges("phones>cdn cdn>lb lb>search search>details search>places-db search>copy-1 search>copy-2 places-db>copy-1 places-db>copy-2 search>reviews reviews>ratings ratings>places-db"),
+    },
+  },
+
+  "hotel-booking": {
+    title: "Hotel booking",
+    traffic: mix(16_000, 0.99, 0.5),
+    graph: {
+      nodes: [
+        n("client", "guests", 0, R), n("cdn", "cdn", C, R), n("lb", "lb", 2 * C, R), n("service", "booking", 3 * C, R, { instances: 14 }), n("search", "hotels", 4 * C, 0, { instances: 2 }),
+        n("cache", "prices", 4 * C, R, { hit: 0.9 }), n("db", "inventory", 5 * C, R, { size: 2 }), n("replica", "standby", 5 * C, 2 * R, { size: 2 }), n("queue", "events", 3 * C, 2 * R), n("worker", "emails", 4 * C, 2 * R, { instances: 2 }),
+      ],
+      edges: edges("guests>cdn cdn>lb lb>booking booking>hotels booking>prices booking>inventory booking>standby inventory>standby booking>events events>emails"),
+    },
+  },
+
+  "food-delivery": {
+    title: "Food delivery",
+    traffic: mix(12_000, 0.35, 0.1),
+    graph: {
+      nodes: [
+        n("client", "apps", 0, R), n("lb", "lb", C, R), n("service", "orders", 2 * C, R, { instances: 20 }), n("cache", "menus", 3 * C, 0, { hit: 0.95 }), n("nosql", "order-store", 3 * C, R, { instances: 8 }),
+        n("stream", "events", 3 * C, 2 * R, { instances: 2 }), n("worker", "dispatch", 4 * C, R, { instances: 30 }), n("worker", "positions", 4 * C, 2 * R, { instances: 30 }), n("cache", "couriers", 5 * C, 2 * R), n("push", "updates", 5 * C, R),
+      ],
+      edges: edges("apps>lb lb>orders orders>menus orders>order-store orders>events events>dispatch events>positions positions>couriers dispatch>updates"),
+    },
+  },
+
+  "email-service": {
+    title: "Email service",
+    traffic: mix(6_000, 0.4, 0),
+    graph: {
+      nodes: [
+        n("client", "mail", 0, R), n("lb", "lb", C, R), n("service", "mail-api", 2 * C, R, { instances: 10 }), n("cache", "inboxes", 3 * C, 0), n("nosql", "mailboxes", 4 * C, 0, { instances: 9 }),
+        n("queue", "arrived", 3 * C, R), n("worker", "scanning", 4 * C, R, { instances: 14 }), n("blob", "bodies", 5 * C, 2 * R), n("search", "index", 5 * C, R, { instances: 3 }),
+      ],
+      edges: edges("mail>lb lb>mail-api mail-api>inboxes mail-api>mailboxes mail-api>arrived arrived>scanning scanning>mailboxes scanning>bodies scanning>index"),
+    },
+  },
+
+  "ad-clicks": {
+    title: "Ad click counting",
+    traffic: mix(20_000, 0.02, 0),
+    graph: {
+      nodes: [
+        n("client", "clicks", 0, R), n("lb", "lb", C, R), n("service", "click-api", 2 * C, R, { instances: 30 }), n("stream", "raw-clicks", 3 * C, R, { instances: 2 }),
+        n("worker", "counting", 4 * C, 0, { instances: 56 }), n("nosql", "totals", 5 * C, 0, { instances: 16 }), n("warehouse", "history", 4 * C, 2 * R, { instances: 2 }),
+      ],
+      edges: edges("clicks>lb lb>click-api click-api>raw-clicks raw-clicks>counting raw-clicks>history counting>totals"),
+    },
+  },
+
+  maps: {
+    title: "Maps and directions",
+    traffic: mix(110_000, 0.97, 0.94),
+    graph: {
+      nodes: [
+        n("client", "phones", 0, R), n("cdn", "tiles-cdn", C, R, { hit: 0.96 }), n("blob", "tiles", 2 * C, 2 * R, { instances: 2 }), n("lb", "lb", 2 * C, 0), n("service", "routes", 3 * C, 0, { instances: 18 }),
+        n("cache", "speeds", 4 * C, 0, { hit: 0.98 }), n("db", "roads", 5 * C, 0, { size: 4 }), n("stream", "positions", 3 * C, R), n("worker", "traffic", 4 * C, R, { instances: 14 }),
+      ],
+      edges: edges("phones>tiles-cdn tiles-cdn>tiles tiles-cdn>lb lb>routes routes>speeds routes>roads routes>positions positions>traffic traffic>speeds"),
+    },
+  },
+
+  "web-search": {
+    title: "Web search engine",
+    traffic: mix(12_000, 1, 0),
+    graph: {
+      nodes: [
+        n("client", "people", 0, R), n("lb", "lb", C, R), n("service", "front", 2 * C, R, { instances: 20 }), n("cache", "answers", 3 * C, 0, { hit: 0.6 }),
+        n("search", "index-a", 3 * C, R, { instances: 3 }), n("search", "index-b", 3 * C, 2 * R, { instances: 3 }), n("nosql", "pages", 4 * C, R, { instances: 6 }),
+      ],
+      edges: edges("people>lb lb>front front>answers front>index-a front>index-b front>pages"),
+    },
+  },
+
+  "ai-chat": {
+    title: "AI chat assistant",
+    traffic: mix(800, 0.9, 0),
+    graph: {
+      nodes: [
+        n("client", "people", 0, R), n("gateway", "gateway", C, R, { limit: 2_000 }), n("service", "chat", 2 * C, R, { instances: 3, breaker: true }), n("cache", "answers", 3 * C, 0, { hit: 0.3 }),
+        n("vector", "documents", 3 * C, R, { share: 0.3 }), n("model", "small-model", 3 * C, 2 * R, { instances: 14, share: 0.25 }), n("model", "large-model", 3 * C, 3 * R, { instances: 14, share: 0.25 }), n("db", "chats", 4 * C, R),
+      ],
+      edges: edges("people>gateway gateway>chat chat>answers chat>documents chat>small-model chat>large-model chat>chats"),
+    },
+  },
+
+  "online-judge": {
+    title: "Coding contest site",
+    traffic: mix(3_000, 0.95, 0.4),
+    graph: {
+      nodes: [
+        n("client", "coders", 0, R), n("lb", "lb", C, R), n("service", "contest", 2 * C, R, { instances: 5 }), n("cache", "scoreboard", 3 * C, 0), n("db", "results", 4 * C, R),
+        n("queue", "submissions", 3 * C, 2 * R), n("worker", "runners", 4 * C, 2 * R, { instances: 8 }),
+      ],
+      edges: edges("coders>lb lb>contest contest>scoreboard contest>results contest>submissions submissions>runners runners>results runners>scoreboard"),
+    },
+  },
 } satisfies Record<string, Preset>;
 
 export type PresetId = keyof typeof PRESETS;

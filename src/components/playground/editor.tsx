@@ -1,9 +1,14 @@
 "use client";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Canvas, type Selection } from "./canvas";
 import { Inspector, Slider } from "./inspector";
+import { Advice } from "./advice";
+import { ChallengeBrief, InterviewBrief } from "./brief";
+import { FirstTry } from "./first-try";
+import { Icon } from "./icons";
+import { NodeTools } from "./node-tools";
+import { Palette } from "./palette";
 import { Library } from "./library";
 import { Pop } from "./pop";
 import { Save } from "./save";
@@ -12,24 +17,29 @@ import { NO_DESIGNS, updateSaved, type Saved } from "@/lib/saved";
 import { Settings } from "./settings";
 import { Stress } from "./stress";
 import { Spark } from "./spark";
-import { Glyph } from "../glyph";
 import { useSim } from "@/lib/use-sim";
 import { EMPTY, useStored } from "@/lib/store";
 import { diagnose } from "@/lib/sim/diagnose";
 import { clean, decode, encode, type Design } from "@/lib/sim/codec";
 import { CHALLENGES, fixedIds, grade, repaired, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
-import { GROUPS, KINDS, PALETTE, edgeProblem, makeNode } from "@/lib/sim/kinds";
+import { KINDS, edgeProblem, makeNode } from "@/lib/sim/kinds";
 import { asChallenge, getInterview } from "@/lib/interviews";
 import { NO_SESSION, type Session } from "../interview/session";
-import { Clock } from "../interview/clock";
 import { PRESETS, isPreset } from "@/lib/sim/presets";
 import { CONCEPTS } from "@/lib/sim/concepts";
 import { PATTERNS, shapeOf } from "@/lib/sim/patterns";
 import { regionName, rulesOf, worldOf } from "@/lib/sim/world";
 import { tidy } from "@/lib/sim/analyse";
+import { addAfter, freeId, freeSpot, smartAdd, type Added } from "@/lib/sim/build";
 import { compact, fromLog, ms, pct, toLog, usd } from "@/lib/format";
 import type { Graph, Kind, Metrics, Pattern, SimNode } from "@/lib/sim/types";
 
+/** Which side panels are folded away on a wide screen. */
+const OPEN_PANELS = { left: true, right: true };
+const SHORTCUTS = [
+  ["Add a part", "A"], ["Open a design", "O"], ["Save", "S"], ["Tidy up", "T"], ["Fit to screen", "F"], ["Zoom", "+ −"], ["Pause or resume", "Space"], ["Repair everything", "R"],
+  ["Parts panel", "["], ["Details panel", "]"], ["Both panels", "\\"], ["Fullscreen", "⇧F"], ["Duplicate", "⌘D"], ["Delete", "⌫"], ["Undo", "⌘Z"], ["Redo", "⇧⌘Z"], ["This list", "?"],
+] as const;
 const LO = 100, HI = 1_000_000;
 const START: Design = { graph: PRESETS["load-balanced"].graph, traffic: PRESETS["load-balanced"].traffic };
 
@@ -110,7 +120,6 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
   const [fitKey, setFit] = useState(0);
   const [note, setNote] = useState("");
   const [result, setResult] = useState<{ verdict: Verdict; graph: Graph } | null>(null);
-  const [hint, setHint] = useState(false);
   const [designs, setDesigns] = useStored("designs", NO_DESIGNS);
   const mine = designs.find((d) => d.id === design);
   const [solved, setSolved] = useStored<string[]>("solved", EMPTY);
@@ -162,24 +171,20 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
     if (why) setNote(why);
     else commit({ ...graph, edges: [...graph.edges, { from, to }] });
   };
-  const freeId = (kind: Kind) => {
-    const stem = { client: "users", service: "app", blob: "files", worker: "workers" }[kind as string] ?? kind;
-    let i = 1;
-    while (graph.nodes.some((n) => n.id === (i === 1 ? stem : `${stem}-${i}`))) i++;
-    return i === 1 ? stem : `${stem}-${i}`;
+  const place = (a: Added, say: string) => {
+    commit(a.graph);
+    setNote(say);
+    setFit((f) => f + 1);
   };
-  const freeSpot = (x: number, y: number) => {
-    while (graph.nodes.some((n) => Math.abs(n.x - x) < 155 && Math.abs(n.y - y) < 90)) { if (tall) x += 160; else y += 110; }
-    return { x, y };
+  const wiredTo = (a: Added) => {
+    const near = [...new Set(a.graph.edges.flatMap((e) => (e.to === a.id ? [e.from] : e.from === a.id ? [e.to] : [])))].map((id) => a.graph.nodes.find((n) => n.id === id)!).map((n) => n.label ?? n.id);
+    return near.length ? `Added and connected to ${near.length > 3 ? `${near.length} parts` : near.join(near.length === 2 ? " and " : ", ")}.` : "Added. Drag from another part’s dot to connect it.";
   };
-
-  /** Adds beside the selection and wires it up when that makes sense. */
+  /** From the list: goes into the selected wire, after the selected part, or wherever it would usually sit. */
   const add = (kind: Kind) => {
-    const id = freeId(kind);
-    const right = Math.max(...graph.nodes.map((n) => n.x));
     if (selection?.type === "edge") {
       const a = graph.nodes.find((n) => n.id === selection.from)!, b = graph.nodes.find((n) => n.id === selection.to)!;
-      const node = makeNode(kind, id, 0, 0);
+      const id = freeId(graph, kind), node = makeNode(kind, id, 0, 0);
       const without = { ...graph, nodes: [...graph.nodes, node], edges: graph.edges.filter((e) => e.from !== a.id || e.to !== b.id) };
       if (!edgeProblem(without, a.id, id) && !edgeProblem(without, id, b.id)) {
         // Make room by pushing everything downstream along by one step.
@@ -192,16 +197,16 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
       }
     }
     const from = selection?.type === "node" ? graph.nodes.find((n) => n.id === selection.id) : undefined;
-    const bottom = Math.max(...graph.nodes.map((n) => n.y));
-    const spot = tall ? freeSpot(from?.x ?? graph.nodes[0].x, from ? from.y + 110 : bottom + 110) : from ? freeSpot(from.x + 200, from.y) : freeSpot(right, graph.nodes[0].y);
-    const next: Graph = { ...graph, nodes: [...graph.nodes, makeNode(kind, id, spot.x, spot.y)], edges: graph.edges };
-    const joined = Boolean(from && !edgeProblem(next, from.id, id));
-    if (from && joined) next.edges = [...next.edges, { from: from.id, to: id }];
-    commit(next);
-    // Keep the source selected so several parts can be attached in a row.
-    if (!joined) setSelection({ type: "node", id });
-    setNote(joined ? `Connected to ${from!.label ?? from!.id}.` : "Added. Drag from another component's dot to connect it.");
-    setFit((f) => f + 1);
+    const a = from && KINDS[from.kind].to.includes(kind) ? addAfter(graph, kind, from.id, null, tall) : smartAdd(graph, kind, tall);
+    place(a, wiredTo(a));
+  };
+  /** From the canvas: after the part whose plus was used, or where it was dropped. */
+  const addAt = (kind: Kind, from: string | null, at: { x: number; y: number } | null) => {
+    const a = from ? addAfter(graph, kind, from, at, tall) : smartAdd(graph, kind, tall);
+    // A dropped part stays where it was put, and nothing else moves.
+    const kept = !from && at ? { ...a, graph: { ...a.graph, nodes: [...graph.nodes, { ...a.graph.nodes.find((n) => n.id === a.id)!, ...at }] } } : a;
+    place(kept, wiredTo(kept));
+    setSelection({ type: "node", id: a.id });
   };
   const remove = useCallback(() => {
     if (!selection) return;
@@ -214,8 +219,8 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
     setSelection(null);
   }, [selection, graph, commit]);
   const duplicate = (n: SimNode) => {
-    const id = freeId(n.kind);
-    const spot = freeSpot(n.x, n.y + 110);
+    const id = freeId(graph, n.kind);
+    const spot = freeSpot(graph, n.x, n.y + 110, tall);
     const copy = { ...n, ...spot, id, label: undefined, dead: false };
     const edges = graph.edges.flatMap((e) => (e.from === n.id ? [{ from: id, to: e.to }] : e.to === n.id ? [{ from: e.from, to: id }] : []));
     commit({ ...graph, nodes: [...graph.nodes, copy], edges: [...graph.edges, ...edges] });
@@ -223,17 +228,45 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
     setFit((f) => f + 1);
   };
 
+  const tidyUp = () => { commit(tidy(graph, tall)); setFit((f) => f + 1); };
+  const [panels, setPanels] = useStored("panels", OPEN_PANELS);
+  const [full, setFull] = useState(false);
+  const fullscreen = (on: boolean) => {
+    setFull(on);
+    // Fills the window everywhere, and the whole screen where the browser allows it.
+    if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+  useEffect(() => {
+    const left = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener("fullscreenchange", left);
+    return () => { document.removeEventListener("fullscreenchange", left); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+  }, []);
+  const press = (id: string) => document.getElementById(id)?.click();
+  const keys = useRef<Record<string, () => void>>({});
+  useEffect(() => { keys.current = { duplicate: () => { const n = selection?.type === "node" && graph.nodes.find((x) => x.id === selection.id); if (n && n.kind !== "client") duplicate(n); }, tidy: tidyUp,
+    t: tidyUp, f: () => setFit((f) => f + 1), o: () => press("open-design"), s: () => press("save-design"), "+": () => press("zoom-in"), "=": () => press("zoom-in"), "-": () => press("zoom-out"),
+    a: () => { setPanels((p) => ({ ...p, left: true })); setTimeout(() => document.getElementById("find-part")?.focus(), 30); },
+    r: () => press("repair"), " ": () => setRunning((r) => !r), F: () => fullscreen(!full),
+    "[": () => setPanels((p) => ({ ...p, left: !p.left })), "]": () => setPanels((p) => ({ ...p, right: !p.right })), "\\": () => setPanels((p) => (p.left || p.right ? { left: false, right: false } : OPEN_PANELS)),
+    "?": () => { const m = document.getElementById("more-menu") as HTMLDetailsElement | null; if (m) m.open = !m.open; },
+    Escape: () => { if (selection) setSelection(null); else if (full) fullscreen(false); },
+  }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest?.("input, textarea, select, dialog")) return;
       const mod = e.metaKey || e.ctrlKey;
       if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); remove(); }
       else if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); dispatch({ type: e.shiftKey ? "redo" : "undo" }); }
-      else if (e.key === "Escape") setSelection(null);
+      else if (mod && e.key.toLowerCase() === "d" && selection?.type === "node") { e.preventDefault(); keys.current.duplicate(); }
+      else if (mod || e.altKey || !Object.hasOwn(keys.current, e.key)) return;
+      // Space still presses whichever button has the focus.
+      else if (e.key === " " && (e.target as HTMLElement).closest?.("button, a, summary, [role=button]")) return;
+      else { e.preventDefault(); keys.current[e.key](); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [remove]);
+  }, [remove, selection]);
 
   const share = async () => {
     const url = `${location.origin}/playground#d=${encode({ graph, traffic })}`;
@@ -279,133 +312,68 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
   const node = selection?.type === "node" ? graph.nodes.find((n) => n.id === selection.id) : undefined;
   const findings = diagnose(graph, live, sim);
   const at = challenge ? CHALLENGES.indexOf(challenge) : -1;
-  const nextUp = CHALLENGES[at + 1];
+  const down = parts.filter((n) => n.dead).length;
+
+  // The first-try guide watches what happens and ticks itself off.
+  const [guideShut, setGuideShut] = useStored("first-try", false);
+  const [seen, setSeen] = useState<[boolean, boolean, boolean]>([false, false, false]);
+  const failing = m.errorRate > 0.01, changed = hist.past.length > 0;
+  useEffect(() => {
+    if (challenge || guideShut) return;
+    const id = setTimeout(() => setSeen(([red, fixed, lost]) => [red || (failing && !down), fixed || (red && changed && !failing && !down), lost || down > 0]), 0);
+    return () => clearTimeout(id);
+  }, [failing, down, changed, challenge, guideShut]);
+  const blank = () => { commit({ ...graph, nodes: graph.nodes.filter((n) => n.kind === "client" || given.includes(n.id)), edges: [] }); setSelection(null); setFit((f) => f + 1); };
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] bg-line lg:h-[calc(100dvh-61px)] lg:grid-cols-[196px_minmax(0,1fr)_330px] lg:grid-rows-[minmax(0,1fr)_auto] lg:gap-px">
-      <aside className="order-2 bg-panel p-3 lg:order-none lg:overflow-y-auto" aria-label="Components">
-        <h2 className="px-1 pb-2 text-[15px]">Add a component</h2>
-        <div className="flex gap-1 overflow-x-auto lg:grid">
-          {GROUPS.map((g) => (
-            <div key={g} className="flex shrink-0 gap-1 lg:block lg:pb-2" role="group" aria-label={g}>
-              <h3 className="hidden px-2.5 pb-0.5 pt-2 text-sm font-normal tracking-normal text-mute lg:block">{g}</h3>
-              {PALETTE.filter((k) => KINDS[k].group === g).map((k) => (
-                <button key={k} onClick={() => add(k)} title={KINDS[k].about} className="flex min-h-11 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-left text-[15px] hover:bg-raised active:bg-sunk lg:min-h-9 lg:w-full">
-                  <Glyph kind={k} size={18} />{k === "client" ? "More users" : KINDS[k].name}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-        <p className="mt-3 hidden px-1 text-sm text-mute lg:block">Select a component first and the new one connects to it. Select a wire to insert into it.</p>
-      </aside>
-
-      <section className="relative order-1 h-[56vh] min-h-80 bg-bg lg:order-none lg:h-auto" aria-label="Design">
-        <Canvas graph={graph} sim={sim} selection={selection} onSelect={setSelection} fitKey={fitKey}
-          onMoveStart={() => dispatch({ type: "mark" })}
-          onMove={(id, x, y) => dispatch({ type: "live", graph: { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)) } })}
-          onConnect={connect} />
-        <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-          {!interview && <Library solved={solved} current={savedId} />}
-          {!interview && <Save design={{ graph, traffic }} saved={Boolean(mine)} name={title} onSaved={(id) => { if (challenge) setNote("Saved. Find it in Open a design, under Yours."); else { onAdopt(id); setNote("Saved. Changes are kept as you work."); } }} />}
-          <button className="btn btn-soft btn-sm" onClick={() => dispatch({ type: "undo" })} disabled={!hist.past.length}>Undo</button>
-          <button className="btn btn-soft btn-sm" onClick={() => dispatch({ type: "redo" })} disabled={!hist.future.length}>Redo</button>
-          <button className="btn btn-soft btn-sm" onClick={() => { commit({ ...graph, nodes: graph.nodes.filter((n) => n.kind === "client" || given.includes(n.id)), edges: [] }); setSelection(null); setFit((f) => f + 1); }}>Clear</button>
-          <button className="btn btn-soft btn-sm" onClick={() => { commit(tidy(graph, tall)); setFit((f) => f + 1); }}>Tidy</button>
-          <Share graph={graph} sim={sim} name={title} onLink={share} />
-          {mine && <p className="w-full truncate text-sm"><span className="font-semibold">{mine.name}</span><span className="text-mute">, saved as you work</span></p>}
-        </div>
-        <p role="status" className={`absolute bottom-4 left-3 max-w-[60%] rounded-lg bg-inv px-3 py-2 text-sm text-inv-ink ${note ? "" : "invisible"}`}>{note}</p>
-      </section>
-
-      <aside className="order-4 bg-panel p-5 lg:order-none lg:overflow-y-auto" aria-label="Details">
-        {node ? (
-          <>
-            <button className="link mb-4 min-h-8 text-sm" onClick={() => setSelection(null)}>Back to {interview ? "the interview" : challenge ? "the challenge" : tab === "stress" ? "the stress test" : tab === "settings" ? "settings" : "the diagnosis"}</button>
-            <Inspector node={node} graph={graph} sim={sim} onChange={(p) => patch(node.id, p)} onConnect={(to) => connect(node.id, to)} onDuplicate={() => duplicate(node)} onDelete={remove} given={given.includes(node.id)} graded={Boolean(challenge)} onRegions={() => { setSelection(null); setTab("settings"); }} />
-          </>
-        ) : (
-          <div className="space-y-6">
-            {selection?.type === "edge" && (
-              <div className="space-y-3">
-                <h2 className="text-xl">Connection</h2>
-                <p className="num text-[15px] text-mute">{selection.from} to {selection.to}, {compact(sim.flow[`${selection.from}>${selection.to}`] ?? 0)} requests/s. Pick a component on the left to insert it here.</p>
-                <button className="btn btn-soft text-fail" onClick={remove}>Delete connection</button>
-              </div>
-            )}
-            {challenge && interview && (
-              <div className="space-y-4">
-                <div className="flex items-baseline justify-between gap-4"><p className="text-sm text-mute">Mock interview</p>{session && !session.result && <Clock endsAt={session.endsAt} className="text-2xl font-semibold" />}</div>
-                <h2 className="!mt-1 text-2xl">{challenge.title}</h2>
-                <p>{challenge.brief}</p>
-                <Goals challenge={{ ...challenge, goal: { ...challenge.goal, survive: undefined } }} result={null} />
-                <p className="text-[15px] text-mute">When it’s marked, parts will be taken down one at a time. Try it yourself with “Break something”.</p>
-                {session ? <button className="btn btn-main w-full" onClick={() => { setSession((s) => s && (s.result ? s : { ...s, graph: graph.edges.length ? graph : s.graph })); router.push(`/interview/${interview}`); }}>{session.result ? "Back to my result" : "Use this design"}</button>
-                  : <Link className="btn btn-main w-full" href={`/interview/${interview}`}>Start the interview</Link>}
-              </div>
-            )}
-            {challenge && !interview && (
-              <div className="space-y-4">
-                <p className="text-sm text-mute">Challenge {at + 1} of {CHALLENGES.length}, {challenge.level.toLowerCase()}</p>
-                <h2 className="!mt-1 text-2xl">{challenge.title}</h2>
-                <p>{challenge.brief}</p>
-                <Goals challenge={challenge} result={result?.graph === graph ? result.verdict : null} />
-                <button className="btn btn-main w-full" onClick={check}>Test my design</button>
-                {result && result.graph !== graph && <p className="text-sm text-mute">The design has changed since the last test.</p>}
-                {result?.verdict.pass && result.graph === graph && (
-                  <p className="font-medium text-good">Solved. {nextUp ? <Link className="link" href={`/playground?challenge=${nextUp.id}`}>Next: {nextUp.title}</Link> : <Link className="link" href="/cases">That was the last one. Try a case study.</Link>}</p>
-                )}
-                <div className="flex flex-wrap gap-x-4 text-[15px]">
-                  <button className="link min-h-9" onClick={() => setHint((h) => !h)} aria-expanded={hint}>{hint ? "Hide hint" : "Show a hint"}</button>
-                  <Link className="link flex min-h-9 items-center" href={`/learn/${challenge.lesson}`}>Read the lesson</Link>
-                  <button className="link min-h-9" onClick={() => { commit(tall ? turn(challenge.solution) : challenge.solution); setSelection(null); setFit((f) => f + 1); }}>Show one solution</button>
-                </div>
-                {hint && <p className="rounded-lg bg-raised p-4 text-[15px]">{challenge.hint}</p>}
-              </div>
-            )}
-            {!challenge && Object.hasOwn(CONCEPTS, preset) && (
-              <div><h2 className="text-2xl">{CONCEPTS[preset as keyof typeof CONCEPTS].title}</h2><p className="mt-1.5">{CONCEPTS[preset as keyof typeof CONCEPTS].about}</p></div>
-            )}
-            {!interview && <div className="flex gap-1 rounded-lg bg-sunk p-1">
-              {([["diagnosis", "Diagnosis"], ["stress", "Stress test"], ["settings", "Settings"]] as const).filter(([k]) => k !== "settings" || !challenge).map(([k, name]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`min-h-9 grow rounded-md text-[15px] ${tab === k ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{name}</button>)}
-            </div>}
-            {tab === "stress" && <Stress graph={graph} traffic={traffic} sim={sim} pinned={pinned} onPin={setPinned} onSelect={(id) => setSelection({ type: "node", id })} />}
-            {tab === "settings" && !challenge && <Settings graph={graph} onChange={commit} onNote={setNote} />}
-            {tab === "diagnosis" && !interview && <div>
-              <h2 className="sr-only">Diagnosis</h2>
-              <ul className="space-y-4">
-                {findings.slice(0, 4).map((f) => (
-                  <li key={f.title.replace(/[\d.,<]+[kMB%]*/g, "#")} className="text-[15px]">
-                    <p className={`num font-semibold ${f.level === "fail" ? "text-fail" : f.level === "warn" ? "text-load-ink" : "text-good"}`}>{f.title}</p>
-                    <p className="mt-0.5">{f.detail}</p>
-                    <p className="flex gap-4 text-sm">
-                      {f.node && <button className="link min-h-8" onClick={() => setSelection({ type: "node", id: f.node! })}>Adjust it</button>}
-                      {f.lesson && <Link className="link flex min-h-8 items-center" href={`/learn/${f.lesson}`}>{f.level === "good" ? "Read more" : "Why this happens"}</Link>}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>}
-            {!challenge && <p className="text-sm text-mute">Your design saves in this browser. Standard capacities and prices are rounded figures for learning, not vendor quotes. You can replace them with your own.</p>}
+    <div style={{ ["--cols" as string]: `${panels.left ? "208px " : ""}minmax(0,1fr)${panels.right ? " 336px" : ""}` }}
+      className={`grid grid-cols-[minmax(0,1fr)] bg-line lg:grid-cols-(--cols) lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-px ${full ? "fixed inset-0 z-50 overflow-y-auto max-lg:content-start lg:overflow-hidden" : "lg:h-[calc(100dvh-61px)]"}`}>
+      <header className="relative z-20 flex items-center gap-1 border-b border-line bg-panel px-3 py-1.5 lg:col-span-full lg:border-0">
+        <button className="btn btn-quiet btn-sm -ml-1 mr-1 !px-2.5 max-lg:!hidden" aria-pressed={panels.left} aria-label="Parts panel" title="Parts panel  [" onClick={() => keys.current["["]()}><Icon name="left" /></button>
+        {!interview && <Library solved={solved} current={savedId} />}
+        <p className="ml-2 hidden min-w-0 truncate text-[15px] sm:block"><span className="font-semibold">{title || "Untitled draft"}</span><span className="text-mute">{interview ? ", mock interview" : challenge ? `, challenge ${at + 1} of ${CHALLENGES.length}` : mine ? ", saved as you work" : ""}</span></p>
+        <span className="grow" />
+        <button className="btn btn-quiet btn-sm !px-2.5" aria-label="Undo" title="Undo" onClick={() => dispatch({ type: "undo" })} disabled={!hist.past.length}><Icon name="undo" /></button>
+        <button className="btn btn-quiet btn-sm !px-2.5 max-[379px]:!hidden" aria-label="Redo" title="Redo" onClick={() => dispatch({ type: "redo" })} disabled={!hist.future.length}><Icon name="redo" /></button>
+        {!interview && <Save design={{ graph, traffic }} saved={Boolean(mine)} name={title} onSaved={(id) => { if (challenge) setNote("Saved. Find it in Open, under Yours."); else { onAdopt(id); setNote("Saved. Changes are kept as you work."); } }} />}
+        <Share graph={graph} sim={sim} name={title} onLink={share} />
+        <button className="btn btn-quiet btn-sm !px-2.5" aria-label={full ? "Leave fullscreen" : "Fullscreen"} title={`${full ? "Leave fullscreen" : "Fullscreen"}  ⇧F`} onClick={() => fullscreen(!full)}><Icon name={full ? "shrink" : "expand"} /></button>
+        <Pop label={<Icon name="more" />} name="More" id="more-menu" down quiet>
+          <ul className="-m-2 text-[15px]">
+            {([["Tidy up", tidyUp], ["Start from blank", blank], [fast ? "Normal speed" : "Run 4× faster", () => setFast((f) => !f)]] as const).map(([name, run]) => (
+              <li key={name}><button data-close onClick={run} className="flex min-h-10 w-full items-center rounded-lg px-2.5 text-left hover:bg-panel">{name}</button></li>
+            ))}
+          </ul>
+          <div className="mt-4 border-t border-line px-0.5 pt-3 text-sm [@media(pointer:coarse)]:hidden">
+            <h2 className="text-sm">Shortcuts</h2>
+            <dl className="mt-2 grid grid-cols-[1fr_auto] gap-y-1 text-mute">{SHORTCUTS.map(([what, key]) => <div key={what} className="contents"><dt>{what}</dt><dd><kbd className="font-sans text-ink">{key}</kbd></dd></div>)}</dl>
           </div>
-        )}
-      </aside>
+        </Pop>
+        <button className="btn btn-quiet btn-sm -mr-1 !px-2.5 max-lg:!hidden" aria-pressed={panels.right} aria-label="Details panel" title="Details panel  ]" onClick={() => keys.current["]"]()}><Icon name="right" /></button>
+      </header>
 
-      <section className="relative order-3 bg-bg px-4 py-3 sm:px-5 lg:order-none lg:col-span-3" aria-label="Traffic and results">
-        <div className="grid gap-x-8 gap-y-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-          <div>
-            <div className="flex items-baseline justify-between gap-3">
-              <label htmlFor="rps" className="text-[15px] font-medium">Traffic</label>
-              <span className="num text-2xl font-semibold">{compact(live.rps)}<span className="ml-1.5 text-[15px] font-normal text-mute">requests/s{factor >= 2 ? `, ${Math.round(factor)}× normal` : ""}</span></span>
-            </div>
-            <input id="rps" type="range" className="scale" min={0} max={1} step={0.002} disabled={Boolean(challenge)} value={toLog(traffic.rps, LO, HI)}
-              aria-valuetext={`${compact(traffic.rps)} requests per second`} onChange={(e) => setTraffic((t) => ({ ...t, rps: fromLog(+e.target.value, LO, HI) }))} />
-            <div className="num -mt-1 flex justify-between text-[13px] text-mute" aria-hidden><span>100</span><span>1k</span><span>10k</span><span>100k</span><span>1M</span></div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button className="btn btn-main btn-sm" onClick={() => setRunning((r) => !r)}>{running ? "Pause" : "Resume"}</button>
-              <button className="btn btn-soft btn-sm" aria-pressed={fast} onClick={() => setFast((f) => !f)}>{fast ? "4× speed" : "1× speed"}</button>
-              {!challenge && (
-                <Pop label="Shape the traffic" wide>
+      <aside className={`order-2 bg-panel p-3 lg:order-none lg:overflow-y-auto ${panels.left ? "" : "lg:hidden"}`} aria-label="Parts"><Palette onAdd={add} /></aside>
+
+      <div className="order-1 flex min-w-0 flex-col lg:order-none lg:min-h-0">
+        <section className="relative h-[52vh] min-h-80 bg-bg lg:h-auto lg:min-h-0 lg:grow" aria-label="Design">
+          <Canvas graph={graph} sim={sim} selection={selection} onSelect={setSelection} fitKey={fitKey}
+            onMoveStart={() => dispatch({ type: "mark" })}
+            onMove={(id, x, y) => dispatch({ type: "live", graph: { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)) } })}
+            onConnect={connect} onAdd={addAt}
+            tools={(n) => (n.kind === "client" ? null : <NodeTools node={n} fixed={given.includes(n.id)} onChange={(p) => patch(n.id, p)} onDuplicate={() => duplicate(n)} onDelete={remove} />)} />
+          {!panels.right && <button aria-label="Open the details panel" onClick={() => setPanels((p) => ({ ...p, right: true }))} className="num absolute right-3 top-3 hidden gap-4 rounded-lg bg-raised px-3 py-2 text-sm shadow-[inset_0_0_0_1px_var(--line)] lg:flex"><span>{compact(m.goodput)}/s</span><span className={failing ? "font-semibold text-fail" : ""}>{pct(m.errorRate)} errors</span><span>{m.p99 ? ms(m.p99) : "No reply"}</span><span>{usd(m.cost)}</span></button>}
+          {broken && <button id="repair" className="btn btn-soft btn-sm absolute left-3 top-3" onClick={repair}>Repair everything</button>}
+          <p role="status" className={`pointer-events-none absolute bottom-3 left-3 max-w-[60%] rounded-lg bg-inv px-3 py-2 text-sm text-inv-ink ${note ? "" : "invisible"}`}>{note}</p>
+        </section>
+
+        <section className="relative flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-panel px-3 py-2 sm:px-4 xl:flex-nowrap" aria-label="Traffic">
+          <button className="btn btn-quiet btn-sm -ml-1 !px-2.5" aria-label={running ? "Pause" : "Resume"} title={running ? "Pause" : "Resume"} onClick={() => setRunning((r) => !r)}><Icon name={running ? "pause" : "play"} /></button>
+          <label htmlFor="rps" className="min-w-36 leading-tight"><span className="block text-sm text-mute">{challenge ? "Traffic, set for you" : "Traffic"}</span><span className="num text-xl font-semibold">{compact(live.rps)}<span className="text-sm font-normal text-mute"> a second</span></span></label>
+          <input id="rps" type="range" className="scale order-last min-w-0 basis-full xl:order-none xl:basis-0 xl:grow" min={0} max={1} step={0.002} disabled={Boolean(challenge)} value={toLog(traffic.rps, LO, HI)}
+            aria-valuetext={`${compact(traffic.rps)} requests per second`} onChange={(e) => setTraffic((t) => ({ ...t, rps: fromLog(+e.target.value, LO, HI) }))} />
+          <div className="ml-auto flex gap-1.5">
+            {!challenge && (
+              <Pop label={<><Icon name="waves" size={16} /><span className="max-sm:sr-only">Shape</span></>} name="Shape the traffic" wide>
                     <div className="space-y-3">
                       <fieldset>
                         <legend className="text-[15px]">Over time</legend>
@@ -425,57 +393,60 @@ function Bench({ challenge, preset, interview, design, onAdopt }: { challenge?: 
                       <Slider label="Retries on failure" value={traffic.retries} max={5} step={1} text={String(traffic.retries)} onChange={(retries) => setTraffic((t) => ({ ...t, retries }))} />
                       <Slider label="Junk from attackers" value={traffic.attack ? toLog(traffic.attack, 100, 1_000_000) : 0} step={0.02} text={traffic.attack ? `${compact(traffic.attack)}/s` : "None"} onChange={(v) => setTraffic((t) => ({ ...t, attack: v > 0 ? fromLog(v, 100, 1_000_000) : undefined }))} />
                     </div>
-                </Pop>
-              )}
-              <Pop label="Break something" wide>
-                  <ul className="-m-1.5">
-                    {chaos.map(([title, about, run, on]) => (
-                      <li key={title}><button data-close disabled={!on} onClick={run} className="block w-full rounded-lg p-2.5 text-left enabled:hover:bg-panel"><span className="block text-[15px] font-medium">{title}</span><span className="block text-sm text-mute">{about}</span></button></li>
-                    ))}
-                  </ul>
               </Pop>
-              {broken && <button className="btn btn-soft btn-sm" onClick={repair}>Repair everything</button>}
-              <span className="num text-sm text-mute">{pct(traffic.read)} reads, {pct(traffic.static)} of them static, {traffic.retries} {traffic.retries === 1 ? "retry" : "retries"}{traffic.attack ? `, ${compact(traffic.attack)}/s junk` : ""}{m.degraded > 0.01 ? `, ${pct(m.degraded)} of answers reduced` : ""}</span>
-            </div>
+            )}
+            <Pop label={<><Icon name="bolt" size={16} />Break</>} name="Break something" wide>
+              <ul className="-m-1.5">
+                {chaos.map(([title, about, run, on]) => (
+                  <li key={title}><button data-close disabled={!on} onClick={run} className="block w-full rounded-lg p-2.5 text-left enabled:hover:bg-panel"><span className="block text-[15px] font-medium">{title}</span><span className="block text-sm text-mute">{about}</span></button></li>
+                ))}
+              </ul>
+            </Pop>
           </div>
-          <dl className="num grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-            <Stat label="Served" value={`${compact(m.goodput)}/s`}><Spark label="Served requests" values={history.map((h) => h.goodput)} /></Stat>
-            <Stat label="Errors" value={pct(m.errorRate)} bad={m.errorRate > 0.01}><Spark label="Error rate" values={history.map((h) => h.errorRate)} max={0.1} danger={m.errorRate > 0.01} /></Stat>
-            <Stat label="Slowest 1%" value={m.p99 ? ms(m.p99) : "No reply"}><Spark label="p99 latency" values={history.map((h) => h.p99)} max={100} /></Stat>
-            <Stat label="Cost a month" value={usd(m.cost)}><p className="text-[13px] text-mute">{m.goodput > 1 ? `${usd((m.cost / m.goodput) * 1000)} per 1k requests/s` : "Nothing served"}</p></Stat>
-          </dl>
-        </div>
-      </section>
+        </section>
+      </div>
+
+      <div className={`order-3 flex min-w-0 flex-col bg-panel lg:order-none lg:min-h-0 ${panels.right ? "" : "lg:hidden"}`}>
+        <dl className="num grid shrink-0 grid-cols-2 gap-x-5 gap-y-2.5 border-b border-line px-5 py-4" aria-label="Results">
+          <Stat label="Served" value={`${compact(m.goodput)}/s`}><Spark label="Served requests" values={history.map((h) => h.goodput)} /></Stat>
+          <Stat label="Errors" value={pct(m.errorRate)} bad={failing}><Spark label="Error rate" values={history.map((h) => h.errorRate)} max={0.1} danger={failing} /></Stat>
+          <Stat label="Slowest 1%" value={m.p99 ? ms(m.p99) : "No reply"}><Spark label="Slowest 1%" values={history.map((h) => h.p99)} max={100} /></Stat>
+          <Stat label="Cost a month" value={usd(m.cost)}><Spark label="Cost" values={history.map((h) => h.cost)} /></Stat>
+        </dl>
+        <aside className="grow p-5 lg:min-h-0 lg:overflow-y-auto" aria-label="Details">
+          {node ? (
+            <Inspector key={node.id} node={node} graph={graph} sim={sim} onClose={() => setSelection(null)} onChange={(p) => patch(node.id, p)} onConnect={(to) => connect(node.id, to)} onDuplicate={() => duplicate(node)} onDelete={remove} given={given.includes(node.id)} graded={Boolean(challenge)} onRegions={() => { setSelection(null); setTab("settings"); }} />
+          ) : (
+            <div className="space-y-6">
+              {selection?.type === "edge" && (
+                <div className="space-y-3">
+                  <h2 className="text-xl">Connection</h2>
+                  <p className="num text-[15px] text-mute">{selection.from} to {selection.to}, {compact(sim.flow[`${selection.from}>${selection.to}`] ?? 0)} requests a second. Choose a part from the list to put it here.</p>
+                  <button className="btn btn-soft text-fail" onClick={remove}>Delete connection</button>
+                </div>
+              )}
+              {challenge && interview && <InterviewBrief challenge={challenge} interview={interview} session={session} onUse={() => { setSession((s) => s && (s.result ? s : { ...s, graph: graph.edges.length ? graph : s.graph })); router.push(`/interview/${interview}`); }} />}
+              {challenge && !interview && <ChallengeBrief challenge={challenge} result={result?.graph === graph ? result.verdict : null} stale={Boolean(result && result.graph !== graph)} onCheck={check}
+                onSolution={() => { commit(tall ? turn(challenge.solution) : challenge.solution); setSelection(null); setFit((f) => f + 1); }} />}
+              {!challenge && Object.hasOwn(CONCEPTS, preset) && (
+                <div><h2 className="text-2xl">{CONCEPTS[preset as keyof typeof CONCEPTS].title}</h2><p className="mt-1.5">{CONCEPTS[preset as keyof typeof CONCEPTS].about}</p></div>
+              )}
+              {!challenge && !guideShut && !Object.hasOwn(CONCEPTS, preset) && selection === null && <FirstTry done={seen} onClose={() => setGuideShut(true)} />}
+              {!interview && <div className="flex gap-1 rounded-lg bg-sunk p-1">
+                {([["diagnosis", "Advice"], ["stress", "Stress test"], ["settings", "Settings"]] as const).filter(([k]) => k !== "settings" || !challenge).map(([k, name]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`min-h-9 grow rounded-md text-[15px] ${tab === k ? "bg-raised font-semibold" : "text-mute hover:text-ink"}`}>{name}</button>)}
+              </div>}
+              {tab === "stress" && !interview && <Stress graph={graph} traffic={traffic} sim={sim} pinned={pinned} onPin={setPinned} onSelect={(id) => setSelection({ type: "node", id })} />}
+              {tab === "settings" && !challenge && <Settings graph={graph} onChange={commit} onNote={setNote} />}
+              {tab === "diagnosis" && !interview && <Advice findings={findings} graph={graph} sim={sim} tall={tall} fixable={!challenge} onFix={(g, label) => { commit(g); setNote(`${label}: done. Undo brings it back.`); setFit((f) => f + 1); }} onSelect={(id) => setSelection({ type: "node", id })} />}
+              {tab === "settings" && !challenge && <p className="text-sm text-mute">Standard capacities and prices are rounded figures for learning, not vendor quotes. Select a part to use your own.</p>}
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }
 
-function Stat({ label, value, bad, children }: { label: string; value: string; bad?: boolean; children?: React.ReactNode }) {
-  return <div><dt className="text-sm text-mute">{label}</dt><dd><span className={`text-xl font-semibold ${bad ? "text-fail" : ""}`}>{value}</span>{children}</dd></div>;
-}
-
-function Goals({ challenge, result }: { challenge: Challenge; result: Verdict | null }) {
-  const { goal } = challenge;
-  if (result)
-    return (
-      <ul className="space-y-1.5 text-[15px]" aria-live="polite">
-        {result.checks.map((c) => (
-          <li key={c.label} className="flex justify-between gap-3">
-            <span className="flex gap-2"><span aria-hidden className={c.pass ? "text-good" : "text-fail"}>{c.pass ? "✓" : "✕"}</span>{c.label}</span>
-            <span className={`num text-right font-medium ${c.pass ? "" : "text-fail"}`}><span className="sr-only">{c.pass ? "Passed: " : "Failed: "}</span>{c.actual}</span>
-          </li>
-        ))}
-      </ul>
-    );
-  const names: Partial<Record<Kind, string>> = { db: "database", service: "app server group", cache: "cache" };
-  return (
-    <ul className="num list-disc space-y-1 pl-5 text-[15px] marker:text-mute">
-      <li>Errors under {pct(goal.maxError)}</li>
-      <li>Slowest 1% under {goal.maxP99} ms</li>
-      <li>Up to {usd(goal.maxCost)} a month</li>
-      {goal.maxThrottled !== undefined && <li>Reject under {pct(goal.maxThrottled)} of requests</li>}
-      {goal.regions && <li>Survive losing any region</li>}
-      {goal.survive && <li>Survive losing any {goal.survive.map((k) => names[k]).join(" or ")}</li>}
-    </ul>
-  );
+function Stat({ label, value, bad, children }: { label: string; value: string; bad?: boolean; children?: ReactNode }) {
+  return <div className="min-w-0"><dt className="text-sm text-mute">{label}</dt><dd><span className={`text-xl font-semibold ${bad ? "text-fail" : ""}`}>{value}</span>{children}</dd></div>;
 }

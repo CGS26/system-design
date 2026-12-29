@@ -24,7 +24,7 @@ export function Save({ design, name, saved, onSaved }: { design: Design; name: s
   };
   return (
     <>
-      <button className="btn btn-soft btn-sm" onClick={() => { setText(saved ? `${name} copy` : name); setProblem(""); box.current?.showModal(); }}>{saved ? "Save a copy" : "Save"}</button>
+      <button id="save-design" className="btn btn-quiet btn-sm" onClick={() => { setText(saved ? `${name} copy` : name); setProblem(""); box.current?.showModal(); }}>{saved ? "Save a copy" : "Save"}</button>
       <dialog ref={box} aria-label="Save this design" onClick={(e) => { if (e.target === box.current) box.current.close(); }} className="m-auto w-[min(440px,92vw)] rounded-2xl bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/50">
         <form onSubmit={submit} className="p-6">
           <h2 className="text-2xl">{saved ? "Save a copy" : "Save this design"}</h2>

@@ -92,6 +92,15 @@ A click must be matched to the view before it, perhaps hours earlier, and to a p
 
 You can't judge a ranking by looking at it. Run an A/B test: split people at random, fix the main measure in advance, and wait long enough to cover full weeks. New things get attention just for being new, so an early win often fades.
 
+## When there's nothing to go on
+
+A new person has no history, and a new item has no clicks. This is the *cold start problem*, and it appears on both sides.
+
+- **New person.** Show what's popular where they live, ask them to pick a few interests, and learn quickly from the first clicks.
+- **New item.** Judge it by its contents, such as words, pictures and maker, and place it near similar things. Then give it a small guaranteed audience.
+
+That guarantee matters. A system that only shows proven items never discovers better ones. Keep a few percent of places for exploring. A *multi-armed bandit* does this by itself: it tries everything a little, and moves people towards whatever is working.
+
 ## Being fair to people
 
 Let people see why something is shown, hide it, and switch to a simple order by time. Several countries require some of this. Personal profiles need consent. And check who the system *doesn't* show, since models copy the unfairness in their data.

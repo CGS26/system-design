@@ -80,6 +80,15 @@ The planner chooses using **statistics** about your data. If it thinks 10 rows m
 
 Updating a row writes a new version and keeps the old for transactions still reading it. PostgreSQL keeps old versions in the table, and **vacuum** removes them. MySQL keeps them in a separate undo area. In both, one forgotten open transaction stops cleaning, and everything slows down.
 
+## Who manages memory?
+
+Data sits in pages, and pages in use should be in memory. Someone must decide which to keep.
+
+- **The database does it.** It keeps its own *buffer pool*, knows which pages matter, and controls exactly when changes reach the disk. PostgreSQL, MySQL and most others work this way.
+- **The operating system does it.** With a *memory-mapped file*, the file looks like ordinary memory and pages load when touched. It's far less code, and works well when data is mostly read.
+
+The second has a catch. Touching a page that isn't loaded stops the thread without warning, and you no longer choose when things are written. That's why databases that take many writes usually manage their own memory.
+
 ## Useful settings to know
 
 - **Memory for the buffer pool**: the most important one. Often 25% of memory in PostgreSQL, and 70% or so in MySQL.

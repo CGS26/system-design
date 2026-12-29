@@ -5,7 +5,7 @@ export function Spark({ values, max, danger, label }: { values: number[]; max?: 
   const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)} ${(h - 2 - (v / top) * (h - 4)).toFixed(1)}`);
   const color = danger ? "var(--fail)" : "var(--ink)";
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-8 w-full" role="img" aria-label={`${label}, last 15 seconds`}>
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-5 w-full" role="img" aria-label={`${label}, last 15 seconds`}>
       <path d={`M0 ${h}L${pts.join("L")}L${w} ${h}Z`} fill={color} opacity={0.1} />
       <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
     </svg>

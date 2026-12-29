@@ -1,5 +1,59 @@
 /** One line per term: name | meaning | lesson that explains it. */
 const RAW = `
+Universal scalability law|Adding machines helps less and less, and past some point the talking between them makes things slower.|scaling
+Thundering herd|Many waiting clients wake at the same moment and all rush for the same thing.|distributed-caching
+Request coalescing|Letting one request do the work while identical ones wait for its answer. Also called singleflight.|distributed-caching
+Read amplification|Bytes read from disk for each byte asked for. The matching costs are write and space amplification.|storage-engines
+Memory-mapped file|A file the system presents as if it were memory, loading pages as they're touched.|storage-engines
+Read-your-writes|A promise that you always see your own latest change, even if others see it later.|consistency
+Exactly-once|Effects that happen once. In practice, delivery at least once plus a check for repeats.|idempotency
+Hot partition|One shard that gets far more traffic than its neighbours.|sharding
+Materialized view|A query's result stored as a table, and refreshed when the data changes.|data-modeling
+N-gram|A run of N letters or words. Indexing them finds parts of words and forgives typing mistakes.|search
+Stemming|Cutting words to a common root, so "running" finds "run".|search
+PageRank|A page's importance, worked out from how many important pages link to it.|search
+Quantization|Storing a model's numbers with fewer digits, so it needs less memory and runs faster.|model-serving
+Model router|Sends easy requests to a small, cheap model and hard ones to a large one.|model-serving
+Tool call|A model asking your code to do something, such as look up an order. Your code decides whether it may.|ai-systems
+Evals|A fixed set of questions with marked answers, run on every change to a prompt or model.|ai-systems
+Multi-armed bandit|A test that sends more people to whichever version is winning while it's still running.|ranking-and-ads
+Cold start (recommendations)|Having no history for a new person or item, so there's nothing to base a suggestion on.|ranking-and-ads
+Click-through rate|The share of people shown something who click on it.|ranking-and-ads
+Coroutine|A task that can pause while it waits and let others use the thread.|concurrency
+Structured concurrency|Tasks started together end together, so none is left running when its parent stops.|concurrency
+Priority inversion|An urgent task stuck behind an unimportant one that holds what it needs.|concurrency
+HATEOAS|API answers that include links to what you can do next.|api-design
+Tokenization (data)|Replacing a secret, such as a card number, with a meaningless stand-in. The real one stays in a vault.|data-protection
+PII|Personal data that can identify someone, such as a name, address or phone number.|data-protection
+Key rotation|Replacing encryption keys regularly, so a stolen one is useful for less time.|data-protection
+Encryption at rest|Data is stored encrypted, so a stolen disk is unreadable.|data-protection
+Legal hold|A ban on deleting certain data while a court case needs it.|data-governance
+Retention policy|How long each kind of data is kept before it's deleted.|data-governance
+GeoDNS|DNS that gives different answers depending on where the question comes from.|dns
+Split-horizon DNS|One name that gives an inside address to your own machines and a public one to everyone else.|dns
+Cell-based architecture|Many small, complete copies of a system, each serving some customers, so a failure reaches only a few.|multi-tenancy
+Unit economics|What one user or one request costs you, next to what it earns.|cost
+Showback|Showing each team what its systems cost, without charging them.|cost
+STUN and TURN|Helpers that let two devices behind home routers connect: STUN finds their addresses, TURN relays when that fails.|realtime
+Deliverability|Whether your email reaches the inbox instead of the spam folder.|reaching-people
+Overbooking|Selling slightly more than you have, because some people won't turn up.|money-and-stock
+Replication factor|How many copies of each piece of data are kept.|replication
+Follower read|Reading from a nearby copy that may be slightly behind.|multi-region
+Object lock|Storage that refuses to change or delete a file until a set date.|object-storage
+Pre-signed URL|A link that allows one upload or download for a short time, with no login. Also called URL signing.|object-storage
+Log compaction|Keeping only the newest event for each key, so a log stays small but complete.|event-streams
+Session store|A shared place for sign-in sessions, so any server can handle any request.|scaling
+IndexedDB|A small database inside the browser, used by apps that work offline.|offline-and-mobile
+Optimistic UI|Showing a change as done straight away, and undoing it if the server refuses.|frontend
+Map tile|One square of a map at one zoom level, made in advance and cached.|geospatial
+Contraction hierarchy|Shortcuts between important junctions, computed ahead, that make route finding fast.|geospatial
+Delta sync|Sending only the parts of a file that changed.|offline-and-mobile
+Usage metering|Counting what each customer uses, so you can bill or limit them.|multi-tenancy
+Bug bounty|Paying outsiders who report security holes to you.|security
+Homomorphic encryption|Doing sums on encrypted data without decrypting it. Possible, and still very slow.|data-protection
+Confidential computing|Hardware that keeps data encrypted even while it's being processed.|data-protection
+Federated learning|Training a model on people's own devices and sharing only what was learned, not their data.|ml-systems
+Unikernel|An app built together with only the bits of operating system it needs, as one small image.|containers
 Actor model|Small units that own their data and handle one message at a time.|concurrency
 Adaptive bitrate|Letting the player switch video quality as the network changes.|media
 ADR|A short, permanent note about one decision and why it was made.|design-documents

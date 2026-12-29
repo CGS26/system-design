@@ -56,7 +56,7 @@ export function Share({ graph, sim, name, onLink }: { graph: Graph; sim: SimStat
   const copy = () => run(async (el) => { await navigator.clipboard.write([new ClipboardItem({ "image/png": toPng(el, theme) })]); return "Picture copied. Paste it anywhere."; });
   return (
     <>
-      <button className="btn btn-soft btn-sm" onClick={open}>Share</button>
+      <button className="btn btn-quiet btn-sm" onClick={open}>Share</button>
       <dialog ref={box} aria-label="Share this design" onClose={() => setShot(null)} onClick={(e) => { if (e.target === box.current) box.current.close(); }}
         className="m-auto max-h-[92dvh] w-[min(760px,94vw)] overflow-y-auto rounded-2xl bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/50">
         <div className="space-y-7 p-5 sm:p-7">

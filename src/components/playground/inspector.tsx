@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useId } from "react";
 import { Glyph } from "../glyph";
+import { Icon } from "./icons";
 import { statusText } from "../diagram";
 import { GLOBAL, KINDS, SHARED, baseOf, capOf, edgeProblem, nodeCapacity, nodeCost, priceOf, shareOf } from "@/lib/sim/kinds";
 import { JUNK_LEAK } from "@/lib/sim/engine";
@@ -67,9 +68,10 @@ interface Props {
   graded?: boolean;
   /** Opens the list of regions. */
   onRegions: () => void;
+  onClose: () => void;
 }
 
-export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, onDelete, given, graded, onRegions }: Props) {
+export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, onDelete, given, graded, onRegions, onClose }: Props) {
   const spec = KINDS[node.kind];
   const st = sim.nodes[node.id];
   const options = graph.nodes.filter((n) => !edgeProblem(graph, node.id, n.id));
@@ -78,11 +80,14 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
   const store = node.kind === "db" || node.kind === "replica";
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2.5">
-        <Glyph kind={node.kind} size={24} />
-        <h2 className="text-xl">{spec.name}</h2>
+      <div>
+        <div className="flex items-center gap-2.5">
+          <Glyph kind={node.kind} size={24} />
+          <input aria-label="Name" title="Click to rename" className="-ml-1.5 min-h-10 min-w-0 grow rounded-md bg-transparent px-1.5 text-xl font-semibold tracking-tight hover:bg-raised focus:bg-raised" maxLength={14} value={node.label ?? node.id} onChange={(e) => onChange({ label: e.target.value })} />
+          <button aria-label="Close" title="Close" onClick={onClose} className="-mr-2 grid size-10 shrink-0 place-items-center rounded-md text-mute hover:text-ink"><Icon name="close" size={16} /></button>
+        </div>
+        <p className="mt-1.5 text-[15px] text-mute"><span className="font-medium text-ink">{spec.name}.</span> {spec.about} <Link className="link text-ink" href={`/learn/${spec.lesson}`}>Read the lesson</Link></p>
       </div>
-      <p className="text-[15px] text-mute">{spec.about} <Link className="link text-ink" href={`/learn/${spec.lesson}`}>Read the lesson</Link></p>
 
       {node.kind !== "client" && (
         <dl className="num grid grid-cols-2 gap-y-2 text-[15px]">
@@ -93,10 +98,6 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
         </dl>
       )}
 
-      <div>
-        <label htmlFor={`${id}-name`} className="text-[15px]">Name</label>
-        <input id={`${id}-name`} className="field mt-1" maxLength={14} value={node.label ?? node.id} onChange={(e) => onChange({ label: e.target.value })} />
-      </div>
       {spec.max > 1 && <Stepper label={node.kind === "fn" ? "Most copies at once" : node.kind === "nosql" ? "Nodes" : node.kind === "stream" ? "Brokers" : node.autoscale ? "Minimum instances" : "Instances"} value={node.instances} min={1} max={spec.max} onChange={(instances) => onChange({ instances })} />}
       {(node.autoscale || node.kind === "fn") && st && <p className="num -mt-3 text-sm text-mute">Running {st.instances} right now</p>}
       {(node.kind === "service" || node.kind === "worker") && (
@@ -135,6 +136,17 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
       {!given && SHARED.includes(node.kind) && <Slider label={node.kind === "external" ? "Writes that need it" : "Reads that need it"} value={shareOf(node)} text={pct(shareOf(node))} onChange={(share) => onChange({ share })} />}
       {!given && node.kind === "worker" && <Slider label="Fan-out" value={Math.log10(node.fanout ?? 1)} max={3} step={0.05} text={`1 in, ${Math.round(node.fanout ?? 1)} out`} onChange={(v) => onChange({ fanout: Math.round(10 ** v) })} />}
       {!given && node.kind === "scheduler" && <Slider label="Jobs a second in a batch" value={node.rate ?? 1000} min={100} max={20_000} step={100} text={compact(node.rate ?? 1000)} onChange={(rate) => onChange({ rate })} />}
+      {node.kind === "client" && !graded && crowd > (node.users ?? 1) && <Slider label="Share of the traffic" value={node.users ?? 1} min={1} max={20} step={1} text={pct((node.users ?? 1) / crowd)} onChange={(users) => onChange({ users })} />}
+      {node.kind === "waf" && !graded && <Slider label="Junk it misses" value={node.leak ?? JUNK_LEAK} max={0.5} text={pct(node.leak ?? JUNK_LEAK)} onChange={(leak) => onChange({ leak })} />}
+      {!graded && node.kind === "scheduler" && (
+        <>
+          <Slider label="A batch starts every" value={node.every ?? 20} min={5} max={120} step={5} text={`${node.every ?? 20} s`} onChange={(every) => onChange({ every })} />
+          <Slider label="Each batch lasts" value={node.lasts ?? 5} min={1} max={60} step={1} text={`${node.lasts ?? 5} s`} onChange={(lasts) => onChange({ lasts })} />
+        </>
+      )}
+      <details className="group border-t border-line">
+        <summary className="flex min-h-12 list-none items-center justify-between text-[15px] font-medium [&::-webkit-details-marker]:hidden">More settings<span aria-hidden className="text-lg text-mute group-open:rotate-45">+</span></summary>
+        <div className="space-y-5 pb-4 pt-1">
       {["service", "worker", "db", "replica", "nosql", "search", "model", "vector"].includes(node.kind) && (
         <Slider label="Give up waiting after" value={node.wait ?? 1} min={0.1} max={5} step={0.1} text={`${node.wait ?? 1} s`} onChange={(wait) => onChange({ wait })} />
       )}
@@ -145,14 +157,6 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
             {worldOf(graph).regions.map((r, i) => <option key={i} value={i}>{r}</option>)}
           </select>
         </div>
-      )}
-      {node.kind === "client" && !graded && crowd > (node.users ?? 1) && <Slider label="Share of the traffic" value={node.users ?? 1} min={1} max={20} step={1} text={pct((node.users ?? 1) / crowd)} onChange={(users) => onChange({ users })} />}
-      {node.kind === "waf" && !graded && <Slider label="Junk it misses" value={node.leak ?? JUNK_LEAK} max={0.5} text={pct(node.leak ?? JUNK_LEAK)} onChange={(leak) => onChange({ leak })} />}
-      {!graded && node.kind === "scheduler" && (
-        <>
-          <Slider label="A batch starts every" value={node.every ?? 20} min={5} max={120} step={5} text={`${node.every ?? 20} s`} onChange={(every) => onChange({ every })} />
-          <Slider label="Each batch lasts" value={node.lasts ?? 5} min={1} max={60} step={1} text={`${node.lasts ?? 5} s`} onChange={(lasts) => onChange({ lasts })} />
-        </>
       )}
       {!graded && node.kind !== "client" && node.kind !== "scheduler" && (
         <fieldset key={node.id} className="space-y-2">
@@ -175,9 +179,11 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
           </select>
         </div>
       )}
+        </div>
+      </details>
       {(node.kind !== "client" || graph.nodes.filter((n) => n.kind === "client").length > 1) && (
         <div className="grid grid-cols-2 gap-2">
-          {node.kind !== "client" && <button className="btn btn-main col-span-2" onClick={() => onChange({ dead: !node.dead })}>{node.dead ? "Bring back up" : "Take down"}</button>}
+          {node.kind !== "client" && <button className="btn btn-soft col-span-2" onClick={() => onChange({ dead: !node.dead })}>{node.dead ? "Bring back up" : "Take down"}</button>}
           <button className="btn btn-soft" onClick={onDuplicate}>Duplicate</button>
           <button className="btn btn-soft text-fail" onClick={onDelete}>Delete</button>
         </div>

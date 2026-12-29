@@ -3,12 +3,12 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { settle, step } from "./sim/engine";
 import type { Graph, SimState, Traffic } from "./sim/types";
 
-export interface Sample { p99: number; errorRate: number; goodput: number; offered: number }
+export interface Sample { p99: number; errorRate: number; goodput: number; offered: number; cost: number }
 const HISTORY = 150;
 const EVERY = 100;
 
 const sample = (s: SimState): Sample => ({
-  p99: s.metrics.p99, errorRate: s.metrics.errorRate, goodput: s.metrics.goodput, offered: s.metrics.offered,
+  p99: s.metrics.p99, errorRate: s.metrics.errorRate, goodput: s.metrics.goodput, offered: s.metrics.offered, cost: s.metrics.cost,
 });
 
 const flat = () => 1;
