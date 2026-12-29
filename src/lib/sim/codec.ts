@@ -44,7 +44,7 @@ export function clean(input: unknown): Design | null {
     if (kind === "db" || kind === "replica") n.size = [1, 2, 4, 8].includes(r.size as number) ? (r.size as number) : 1;
     if (kind === "cdn" || kind === "cache") n.hit = num(r.hit, 0, 0.99, 0.9);
     if (kind === "gateway") n.limit = Math.round(num(r.limit, 100, 200_000, 5000));
-    if ((kind === "service" || kind === "worker") && r.autoscale === true) n.autoscale = true;
+    if ((kind === "service" || kind === "worker" || kind === "agent") && r.autoscale === true) n.autoscale = true;
     const region = Math.round(num(r.region, 0, worldOf({ nodes, edges: [], world }).regions.length - 1, 0));
     if (region && !GLOBAL.includes(kind)) n.region = region;
     const slow = num(r.slow, 1, 20, 1);
@@ -57,12 +57,22 @@ export function clean(input: unknown): Design | null {
     if (r.quorum === true && kind === "nosql") n.quorum = true;
     if (typeof r.share === "number" && SHARED.includes(kind)) n.share = num(r.share, 0, 1, 1);
     if (typeof r.fanout === "number" && kind === "worker") n.fanout = Math.round(num(r.fanout, 1, 1000, 1));
+    if (kind === "agent") {
+      n.steps = Math.round(num(r.steps, 1, 40, 8));
+      if (typeof r.maxSteps === "number") n.maxSteps = Math.round(num(r.maxSteps, 1, 200, 25));
+      if (r.check === true) n.check = true;
+      if (r.resume === true) n.resume = true;
+      if (typeof r.fanout === "number") n.fanout = Math.round(num(r.fanout, 1, 20, 1));
+    }
+    if (kind === "tools" && r.readonly === true) n.readonly = true;
+    if (kind === "model" && r.tier === "small") n.tier = "small";
+    if (kind === "router" && typeof r.easy === "number") n.easy = num(r.easy, 0, 1, 0.7);
     if (kind === "scheduler") n.rate = Math.round(num(r.rate, 10, 100_000, 1000));
     if (kind === "dns") { n.ttl = num(r.ttl, 0, 60, 5); if (r.standby === true) n.standby = true; }
     if (kind === "client") { if (typeof r.users === "number") n.users = num(r.users, 1, 100, 1); }
     else {
-      if (typeof r.cap === "number") n.cap = num(r.cap, 1, 1_000_000, KINDS[kind].capacity);
-      if (typeof r.base === "number") n.base = num(r.base, 0.1, 10_000, KINDS[kind].base);
+      if (typeof r.cap === "number") n.cap = num(r.cap, kind === "human" ? 0.001 : 1, 1_000_000, KINDS[kind].capacity);
+      if (typeof r.base === "number") n.base = num(r.base, 0.1, kind === "human" ? 3_600_000 : 10_000, KINDS[kind].base);
       if (typeof r.price === "number") n.price = num(r.price, 0, 100_000, KINDS[kind].cost);
     }
     if (kind === "waf" && typeof r.leak === "number") n.leak = num(r.leak, 0, 1, 0.03);

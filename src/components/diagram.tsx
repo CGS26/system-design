@@ -3,7 +3,7 @@ import { memo, type KeyboardEvent, type PointerEvent } from "react";
 import { GlyphPath } from "./glyph";
 import { GLOBAL, KINDS } from "@/lib/sim/kinds";
 import { regionCode, regionName } from "@/lib/sim/world";
-import { compact, pct } from "@/lib/format";
+import { compact, few, pct } from "@/lib/format";
 import type { Graph, NodeState, SimNode, SimState } from "@/lib/sim/types";
 
 export const NODE_H = 66;
@@ -24,10 +24,12 @@ export function statusText(n: SimNode, s?: NodeState): string {
   if (!s) return KINDS[n.kind].short;
   if (n.kind === "client") return `${compact(s.in)}/s`;
   if (n.kind === "scheduler") return s.in > 0 ? `${compact(s.in)} jobs/s` : "Waiting";
-  if (s.ok < 0.99) return `Dropping ${compact(s.dropped)}/s`;
+  if (s.ok < 0.99) return `Dropping ${few(s.dropped)}/s`;
+  if (n.kind === "agent") return `${few(s.in)} ${few(s.in) === "1" ? "task" : "tasks"}/s  ${pct(s.util)}`;
+  if (n.kind === "human") return `${compact(s.in * 3600)}/hour  ${pct(s.util)}`;
   if (n.kind === "queue" && s.queue > 50) return `${compact(s.queue)} waiting`;
   if (n.kind === "stream" && s.queue > 50) return `${compact(s.queue)} behind`;
-  return `${compact(s.in)}/s  ${pct(s.util)}`;
+  return `${few(s.in)}/s  ${pct(s.util)}`;
 }
 
 /** The home region goes unmarked until a design names its own or spreads out over several. */

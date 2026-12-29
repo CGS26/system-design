@@ -23,7 +23,7 @@ export function Panel({ stage, controls }: { stage: ReactNode; controls: ReactNo
   );
 }
 
-export function Bar({ label, value, text, max = 1, tone = "ink" }: { label: string; value: number; text: string; max?: number; tone?: "ink" | "load" | "fail" }) {
+export function Bar({ label, value, text, max = 1, tone = "ink" }: { label: string; value: number; text: string; max?: number; tone?: "ink" | "load" | "fail" | "mute" }) {
   return (
     <div className="grid grid-cols-[7.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-[15px]">
       <span className="truncate">{label}</span>

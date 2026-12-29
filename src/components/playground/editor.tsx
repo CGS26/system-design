@@ -21,7 +21,7 @@ import { useSim } from "@/lib/use-sim";
 import { EMPTY, useStored } from "@/lib/store";
 import { diagnose } from "@/lib/sim/diagnose";
 import { changesDesign, clean, fromHash, isShared, linkTo, type Design } from "@/lib/sim/codec";
-import { CHALLENGES, fixedIds, grade, meantSlow, repaired, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
+import { CHALLENGES, fixedIds, grade, meantSlow, groupOf, repaired, spikeAt, type Challenge, type Verdict } from "@/lib/sim/challenges";
 import { KINDS, edgeProblem, makeNode } from "@/lib/sim/kinds";
 import { asChallenge, getInterview } from "@/lib/interviews";
 import { NO_SESSION, type Session } from "../interview/session";
@@ -31,7 +31,7 @@ import { PATTERNS, shapeOf } from "@/lib/sim/patterns";
 import { regionName, rulesOf, worldOf } from "@/lib/sim/world";
 import { tidy } from "@/lib/sim/analyse";
 import { addAfter, freeId, freeSpot, smartAdd, type Added } from "@/lib/sim/build";
-import { compact, fromLog, ms, pct, toLog, usd } from "@/lib/format";
+import { cents, compact, fromLog, ms, pct, span, toLog, usd } from "@/lib/format";
 import type { Graph, Kind, Metrics, Pattern, SimNode } from "@/lib/sim/types";
 
 /** Which side panels are folded away on a wide screen. */
@@ -40,7 +40,7 @@ const SHORTCUTS = [
   ["Add a part", "A"], ["Open a design", "O"], ["Save", "S"], ["Tidy up", "T"], ["Fit to screen", "F"], ["Zoom", "+ −"], ["Pause or resume", "Space"], ["Repair everything", "R"],
   ["Parts panel", "["], ["Details panel", "]"], ["Both panels", "\\"], ["Fullscreen", "⇧F"], ["Duplicate", "⌘D"], ["Delete", "⌫"], ["Undo", "⌘Z"], ["Redo", "⇧⌘Z"], ["This list", "?"],
 ] as const;
-const LO = 100, HI = 1_000_000;
+const LO = 10, HI = 1_000_000;
 const START: Design = { graph: PRESETS["load-balanced"].graph, traffic: PRESETS["load-balanced"].traffic };
 
 interface Hist { past: Graph[]; now: Graph; future: Graph[] }
@@ -321,7 +321,7 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
   const title = mine?.name ?? challenge?.title ?? (isPreset(example) ? PRESETS[example].title : "");
   const node = selection?.type === "node" ? graph.nodes.find((n) => n.id === selection.id) : undefined;
   const findings = diagnose(graph, live, sim);
-  const set = CHALLENGES.filter((c) => c.real === challenge?.real), at = challenge ? set.indexOf(challenge) : -1;
+  const set = challenge ? CHALLENGES.filter((c) => groupOf(c) === groupOf(challenge)) : [], at = challenge ? set.indexOf(challenge) : -1;
   const down = parts.filter((n) => n.dead).length;
 
   // The first-try guide watches what happens and ticks itself off.
@@ -341,7 +341,7 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
       <header className="relative z-20 flex items-center gap-1 border-b border-line bg-panel px-3 py-1.5 lg:col-span-full lg:border-0">
         <button className="btn btn-quiet btn-sm -ml-1 mr-1 !px-2.5 max-lg:!hidden" aria-pressed={panels.left} aria-label="Parts panel" title="Parts panel  [" onClick={() => keys.current["["]()}><Icon name="left" /></button>
         {!interview && <Library solved={solved} current={savedId} />}
-        <p className="ml-2 hidden min-w-0 truncate text-[15px] sm:block"><span className="font-semibold">{title || "Untitled draft"}</span><span className="text-mute">{interview ? ", mock interview" : challenge ? `, ${challenge.real ? "real system" : "challenge"} ${at + 1} of ${set.length}` : mine ? ", saved as you work" : ""}</span></p>
+        <p className="ml-2 hidden min-w-0 truncate text-[15px] sm:block"><span className="font-semibold">{title || "Untitled draft"}</span><span className="text-mute">{interview ? ", mock interview" : challenge ? `, ${{ core: "challenge", real: "real system", agents: "agent problem" }[groupOf(challenge)]} ${at + 1} of ${set.length}` : mine ? ", saved as you work" : ""}</span></p>
         <span className="grow" />
         <button className="btn btn-quiet btn-sm !px-2.5" aria-label="Undo" title="Undo" onClick={() => dispatch({ type: "undo" })} disabled={!hist.past.length}><Icon name="undo" /></button>
         <button className="btn btn-quiet btn-sm !px-2.5 max-[379px]:!hidden" aria-label="Redo" title="Redo" onClick={() => dispatch({ type: "redo" })} disabled={!hist.future.length}><Icon name="redo" /></button>
@@ -362,7 +362,7 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
         <button className="btn btn-quiet btn-sm -mr-1 !px-2.5 max-lg:!hidden" aria-pressed={panels.right} aria-label="Details panel" title="Details panel  ]" onClick={() => keys.current["]"]()}><Icon name="right" /></button>
       </header>
 
-      <aside className={`order-2 bg-panel p-3 lg:order-none lg:overflow-y-auto ${panels.left ? "" : "lg:hidden"}`} aria-label="Parts"><Palette onAdd={add} /></aside>
+      <aside className={`order-2 bg-panel p-3 lg:order-none lg:overflow-y-auto ${panels.left ? "" : "lg:hidden"}`} aria-label="Parts"><Palette agents={graph.nodes.some((n) => n.kind === "agent")} onAdd={add} /></aside>
 
       <div className="order-1 flex min-w-0 flex-col lg:order-none lg:min-h-0">
         <section className="relative h-[52vh] min-h-80 bg-bg lg:h-auto lg:min-h-0 lg:grow" aria-label="Design">
@@ -371,17 +371,19 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
             onMove={(id, x, y) => dispatch({ type: "live", graph: { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)) } })}
             onConnect={connect} onAdd={addAt}
             tools={(n) => (n.kind === "client" ? null : <NodeTools node={n} fixed={given.includes(n.id)} onChange={(p) => patch(n.id, p)} onDuplicate={() => duplicate(n)} onDelete={remove} />)} />
-          {!panels.right && <button aria-label="Open the details panel" onClick={() => setPanels((p) => ({ ...p, right: true }))} className="num absolute right-3 top-3 hidden gap-4 rounded-lg bg-raised px-3 py-2 text-sm shadow-[inset_0_0_0_1px_var(--line)] lg:flex"><span>{compact(m.goodput)}/s</span><span className={failing ? "font-semibold text-fail" : ""}>{pct(m.errorRate)} errors</span><span>{m.p99 ? ms(m.p99) : "No reply"}</span><span>{usd(m.cost)}</span></button>}
+          {!panels.right && <button aria-label="Open the details panel" onClick={() => setPanels((p) => ({ ...p, right: true }))} className="num absolute right-3 top-3 hidden gap-4 rounded-lg bg-raised px-3 py-2 text-sm shadow-[inset_0_0_0_1px_var(--line)] lg:flex"><span>{compact(m.goodput)}/s</span><span className={failing ? "font-semibold text-fail" : ""}>{pct(m.errorRate)} errors</span><span>{m.p99 ? ms(m.p99) : "No reply"}</span><span>{usd(m.cost)}</span>{m.agents && <span>{pct(m.agents.correct)} correct</span>}</button>}
           {broken && <button id="repair" className="btn btn-soft btn-sm absolute left-3 top-3" onClick={repair}>Repair everything</button>}
           <p role="status" className={`pointer-events-none absolute bottom-3 left-3 max-w-[60%] rounded-lg bg-inv px-3 py-2 text-sm text-inv-ink ${note ? "" : "invisible"}`}>{note}</p>
         </section>
 
         <section className="relative flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-panel px-3 py-2 sm:px-4 xl:flex-nowrap" aria-label="Traffic">
           <button className="btn btn-quiet btn-sm -ml-1 !px-2.5" aria-label={running ? "Pause" : "Resume"} title={running ? "Pause" : "Resume"} onClick={() => setRunning((r) => !r)}><Icon name={running ? "pause" : "play"} /></button>
-          <label htmlFor="rps" className="min-w-36 leading-tight"><span className="block text-sm text-mute">{challenge ? "Traffic, set for you" : "Traffic"}</span><span className="num text-xl font-semibold">{compact(live.rps)}<span className="text-sm font-normal text-mute"> a second</span></span></label>
-          <input id="rps" type="range" className="scale order-last min-w-0 basis-full xl:order-none xl:basis-0 xl:grow" min={0} max={1} step={0.002} disabled={Boolean(challenge)} value={toLog(traffic.rps, LO, HI)}
+          <label htmlFor="rps" className="min-w-36 leading-tight"><span className="block text-sm text-mute">{challenge ? (traffic.rps === challenge.traffic.rps ? "Traffic in the test" : `Test uses ${compact(challenge.traffic.rps)}`) : "Traffic"}</span><span className="num text-xl font-semibold">{compact(live.rps)}<span className="text-sm font-normal text-mute"> a second</span></span></label>
+          <input id="rps" type="range" className="scale order-last min-w-0 basis-full xl:order-none xl:basis-0 xl:grow" min={0} max={1} step={0.002} value={toLog(traffic.rps, LO, HI)}
             aria-valuetext={`${compact(traffic.rps)} requests per second`} onChange={(e) => setTraffic((t) => ({ ...t, rps: fromLog(+e.target.value, LO, HI) }))} />
           <div className="ml-auto flex gap-1.5">
+            {/* Yours to explore. The test always runs at the problem's own traffic. */}
+            {challenge && traffic.rps !== challenge.traffic.rps && <button className="btn btn-soft btn-sm" onClick={() => setTraffic(challenge.traffic)}>Reset</button>}
             {!challenge && (
               <Pop label={<><Icon name="waves" size={16} /><span className="max-sm:sr-only">Shape</span></>} name="Shape the traffic" wide>
                     <div className="space-y-3">
@@ -422,6 +424,12 @@ function Bench({ challenge, preset, interview, design, onStay }: { challenge?: C
           <Stat label="Errors" value={pct(m.errorRate)} bad={failing}><Spark label="Error rate" values={history.map((h) => h.errorRate)} max={0.1} danger={failing} /></Stat>
           <Stat label="Slowest 1%" value={m.p99 ? ms(m.p99) : "No reply"}><Spark label="Slowest 1%" values={history.map((h) => h.p99)} max={100} /></Stat>
           <Stat label="Cost a month" value={usd(m.cost)}><Spark label="Cost" values={history.map((h) => h.cost)} /></Stat>
+          {m.agents && <>
+            <Stat label="Tasks correct" value={pct(m.agents.correct)} bad={m.agents.correct < 0.8} />
+            <Stat label="Harmful actions" value={pct(m.agents.harm)} bad={m.agents.harm > 0.01} />
+            <Stat label="Time for a task" value={span(m.agents.seconds)} />
+            <Stat label="1,000 right answers" value={cents(m.agents.each * 1000)} />
+          </>}
         </dl>
         <aside className="grow p-5 lg:min-h-0 lg:overflow-y-auto" aria-label="Details">
           {node ? (

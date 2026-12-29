@@ -62,6 +62,38 @@ export const CONCEPTS = {
       edges: edges("users>gateway gateway>assistant assistant>answers assistant>documents assistant>model assistant>chats"),
     },
   },
+  "agent-loop": {
+    title: "One agent", about: "A model in a loop, with tools. Tasks wait in a queue, because each one takes several seconds. Open the agent and change how many steps a task needs.",
+    traffic: mix(40, 0.95, 0),
+    graph: {
+      nodes: [users(), n("service", "site", C, R), n("queue", "tasks", 2 * C, R), n("agent", "agent", 3 * C, R), n("model", "model", 4 * C, 0, { instances: 2 }), n("tools", "tools", 4 * C, R), n("db", "db", 5 * C, R)],
+      edges: edges("users>site site>tasks tasks>agent agent>model agent>tools tools>db"),
+    },
+  },
+  "agent-guarded": {
+    title: "An agent you can trust", about: "The same agent, now checking its own work, with a guardrail on what it reads and people approving the riskiest fifth of tasks. Take the guardrail down and watch the harmful actions.",
+    traffic: mix(40, 0.98, 0),
+    graph: {
+      nodes: [users(), n("service", "site", C, R), n("queue", "tasks", 2 * C, R), n("agent", "agent", 3 * C, R, { check: true }), n("model", "model", 4 * C, -R, { instances: 2 }), n("guard", "guardrail", 4 * C, 0), n("tools", "tools", 4 * C, R), n("memory", "memory", 4 * C, 2 * R), n("human", "approval", 4 * C, 3 * R, { instances: 5, share: 0.2 }), n("db", "db", 5 * C, R)],
+      edges: edges("users>site site>tasks tasks>agent agent>model agent>guardrail agent>tools agent>memory agent>approval tools>db"),
+    },
+  },
+  "agent-router": {
+    title: "Two models and a router", about: "Easy steps go to a small model and hard ones to a large one. Slide the router above 70% and see what the savings cost in wrong answers.",
+    traffic: mix(100, 0.95, 0),
+    graph: {
+      nodes: [users(), n("service", "site", C, R), n("queue", "tasks", 2 * C, R), n("agent", "agent", 3 * C, R, { instances: 2, check: true }), n("router", "router", 4 * C, 0), n("model", "small", 5 * C, -R / 2, { tier: "small" }), n("model", "large", 5 * C, R / 2, { instances: 2 }), n("memory", "memory", 4 * C, R), n("tools", "tools", 4 * C, 2 * R), n("db", "db", 5 * C, 2 * R)],
+      edges: edges("users>site site>tasks tasks>agent agent>router router>small router>large agent>memory agent>tools tools>db"),
+    },
+  },
+  "agent-team": {
+    title: "A lead agent and helpers", about: "The lead splits each task into three parts and passes them on through a queue. The parts run side by side, so it's quicker, but every one of them has to be right.",
+    traffic: mix(20, 0.98, 0),
+    graph: {
+      nodes: [users(), n("service", "site", C, R), n("queue", "tasks", 2 * C, R), n("agent", "lead", 3 * C, R, { steps: 3, maxSteps: 10, check: true, fanout: 3 }), n("queue", "parts", 4 * C, 2 * R), n("agent", "helpers", 5 * C, 2 * R, { steps: 4, maxSteps: 15, check: true }), n("model", "model", 6 * C, R, { instances: 3 }), n("vector", "documents", 4 * C, 0), n("tools", "search", 6 * C, 3 * R, { readonly: true })],
+      edges: edges("users>site site>tasks tasks>lead lead>model lead>documents lead>parts parts>helpers helpers>model helpers>search"),
+    },
+  },
   "under-attack": {
     title: "Under attack", about: "Twenty thousand junk requests a second arrive with the real ones. Remove the firewall and see what they hit.",
     traffic: mix(3_000, 0.9, 0.3, { attack: 20_000 }),

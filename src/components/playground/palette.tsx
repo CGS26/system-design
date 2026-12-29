@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Glyph } from "../glyph";
 import { Icon } from "./icons";
-import { COMMON } from "@/lib/sim/build";
+import { COMMON, COMMON_AGENTS } from "@/lib/sim/build";
 import { GROUPS, KINDS, PALETTE } from "@/lib/sim/kinds";
 import type { Kind } from "@/lib/sim/types";
 
@@ -11,10 +11,10 @@ export const kindName = (k: Kind) => (k === "client" ? "More users" : KINDS[k].n
 const ALSO: Partial<Record<Kind, string>> = {
   lb: "nginx haproxy elb", service: "server backend api microservice container ec2 node", cache: "redis memcached", db: "sql postgres mysql relational", cdn: "cloudflare cloudfront edge", replica: "read copy follower", queue: "sqs rabbitmq", stream: "kafka kinesis pubsub log",
   worker: "job consumer background", blob: "s3 files images storage bucket", search: "elasticsearch opensearch text", nosql: "dynamodb cassandra mongodb", fn: "lambda serverless", gateway: "rate limit kong", waf: "security ddos attack", socket: "websocket live", scheduler: "cron batch", auth: "login oauth sso", model: "ai llm gpu ml", vector: "embedding rag pinecone",
-  warehouse: "bigquery snowflake redshift olap", push: "email sms phone", external: "stripe payment third party", coord: "zookeeper etcd lock leader", monitor: "logs prometheus grafana traces datadog", dns: "route53 domain", client: "traffic region",
+  warehouse: "bigquery snowflake redshift olap", push: "email sms phone", external: "stripe payment third party", coord: "zookeeper etcd lock leader", monitor: "logs prometheus grafana traces datadog", dns: "route53 domain", agent: "ai llm autonomous assistant bot loop agentic", tools: "mcp function calling actions plugins", memory: "context notes state checkpoint", guard: "guardrail safety moderation prompt injection filter", human: "approval review person in the loop hitl", router: "llm gateway small large model choose", client: "traffic region",
 };
 
-export function Palette({ onAdd }: { onAdd: (k: Kind) => void }) {
+export function Palette({ onAdd, agents }: { onAdd: (k: Kind) => void; /** The design has agents, so offer what they need first. */ agents?: boolean }) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -42,7 +42,7 @@ export function Palette({ onAdd }: { onAdd: (k: Kind) => void }) {
               <h3 className="hidden px-2.5 pb-0.5 pt-2 text-sm font-normal tracking-normal text-mute lg:block">{g}</h3>
               {PALETTE.filter((k) => KINDS[k].group === g).map(row)}
             </div>
-          )) : <div className="flex gap-1 lg:block" role="group" aria-label="Common parts">{COMMON.map(row)}</div>}
+          )) : <div className="flex gap-1 lg:block" role="group" aria-label="Common parts">{(agents ? COMMON_AGENTS : COMMON).map(row)}</div>}
           <button className="link min-h-11 shrink-0 whitespace-nowrap px-2.5 text-[15px] text-mute" onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `All ${PALETTE.length} parts`}</button>
         </div>
       )}

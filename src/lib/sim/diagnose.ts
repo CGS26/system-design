@@ -1,7 +1,8 @@
 import { delayOf, rulesOf, worldOf } from "./world";
-import { KINDS } from "./kinds";
-import { compact, ms, pct } from "@/lib/format";
-import type { Graph, SimState, Traffic } from "./types";
+import { KINDS, shareOf, stepsOf } from "./kinds";
+import { RISKY, TOOL_SHARE } from "./agents";
+import { compact, few, ms, pct, span } from "@/lib/format";
+import type { Graph, Kind, SimNode, SimState, Traffic } from "./types";
 
 export interface Finding {
   level: "fail" | "warn" | "good";
@@ -10,6 +11,8 @@ export interface Finding {
   /** Lesson slug that explains the fix. */
   lesson?: string;
   node?: string;
+  /** A change that settles it: new settings for that part, or a new part. */
+  fix?: { label: string; set?: Partial<SimNode>; add?: Kind };
 }
 
 /** Turns simulator state into plain-language advice, most urgent first. */
@@ -23,6 +26,8 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
   const client = g.nodes.find((n) => n.kind === "client");
   if (!client || !targets(client.id).length)
     return [{ level: "fail", title: "Nothing is connected to your users", detail: "Drag from the dot on the right edge of Users to another component.", node: client?.id }];
+
+  out.push(...agentAdvice(g, s));
 
   for (const n of g.nodes) {
     const st = s.nodes[n.id];
@@ -51,7 +56,7 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
     }
     if (!failing && !hot) continue;
     const load = `${name(n.id)} is at ${pct(st.util)} of capacity`;
-    const title = failing ? `${load} and dropping ${compact(st.dropped)} requests a second` : load;
+    const title = failing ? `${load} and dropping ${n.kind === "agent" ? `${few(st.dropped)} tasks` : `${few(st.dropped)} requests`} a second` : load;
     const level = failing ? "fail" : "warn";
 
     if (n.kind === "db") {
@@ -69,8 +74,14 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
       out.push({ level, title, detail: "It has hit its limit on simultaneous copies. Raise the limit, or move steady traffic to app servers, which cost far less when busy.", lesson: "serverless", node: n.id });
     } else if (n.kind === "nosql") {
       out.push({ level, title, detail: n.quorum ? "Add nodes, or let reads ask one copy. Majority reads cost twice as much." : "Add nodes. Each one brings its own share of reads and writes.", lesson: "nosql", node: n.id });
+    } else if (n.kind === "model" && g.edges.some((e) => e.to === n.id && ["agent", "router"].includes(g.nodes.find((x) => x.id === e.from)!.kind))) {
+      out.push({ level, title, detail: "Agents call it on every step. Shorten their prompts with a memory, send easy steps to a small model, or add GPUs.", lesson: "agent-operations", node: n.id });
     } else if (n.kind === "model") {
       out.push({ level, title, detail: "GPUs are slow and expensive to add. Cache repeated answers first, or send fewer requests to the model.", lesson: "ai-systems", node: n.id });
+    } else if (n.kind === "human") {
+      out.push({ level, title: `${name(n.id)} can't keep up`, detail: `${n.instances} ${n.instances === 1 ? "person decides" : "people decide"} about ${compact(n.instances * (n.cap ?? KINDS.human.capacity) * 3600)} an hour, and ${compact(st.in * 3600)} arrive. Send them fewer tasks, only the risky ones, or add people.`, lesson: "agent-safety", node: n.id });
+    } else if (n.kind === "agent") {
+      out.push({ level, title, detail: "Agents mostly wait, so copies are cheap. Add some, and check that the model behind them has room.", lesson: "agents", node: n.id });
     } else if (n.kind === "external") {
       out.push({ level, title, detail: "You can't scale someone else's service. Call it from a worker behind a queue, or turn on the caller's circuit breaker.", lesson: "resilience", node: n.id });
     } else if (n.kind === "coord") {
@@ -105,4 +116,44 @@ export function diagnose(g: Graph, traffic: Traffic, s: SimState): Finding[] {
   }
   const rank = { fail: 0, warn: 1, good: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
+}
+
+/** Problems that never show up as errors: wrong answers, harmful actions, loops and lost progress. */
+function agentAdvice(g: Graph, s: SimState): Finding[] {
+  const out: Finding[] = [], name = (n: SimNode) => n.label ?? n.id;
+  const add = (level: Finding["level"], n: SimNode, title: string, detail: string, lesson: string, fix?: Finding["fix"]) => out.push({ level, node: n.id, title, detail, lesson, fix });
+  for (const n of g.nodes) {
+    const st = s.nodes[n.id];
+    if (n.dead || !st) continue;
+    const next = g.edges.filter((e) => e.from === n.id).map((e) => g.nodes.find((x) => x.id === e.to)!), has = (...ks: Kind[]) => next.some((x) => ks.includes(x.kind));
+    if (n.kind === "router" && next.length === 1) add("warn", n, `${name(n)} has only one model to choose from`, "Connect a small model beside the large one, so easy steps cost less.", "agent-operations");
+    if (n.kind === "router" && !next.length) add("fail", n, `${name(n)} has no model behind it`, "Connect it to at least one model server.", "agent-operations", { label: "Add a model", add: "model" });
+    if (n.kind !== "agent") continue;
+    if (!has("model", "router")) { add("fail", n, `${name(n)} has no model to think with`, "An agent is a model in a loop. Connect it to a model server or a model router.", "agents", { label: "Add a model", add: "model" }); continue; }
+    const a = st.agent, steps = stepsOf(n);
+    if (!a || a.tasks < 0.001) continue;
+    const mine = a.step ** steps;
+    if (a.lost > 0.01) add("fail", n, `${pct(a.lost)} of the tasks given to ${name(n)} are lost`,
+      n.resume ? "Something it depends on fails even after three tries. Look for the part that's down or full." : `Each task makes about ${Math.round(a.calls)} calls, and one failed call loses all the work so far. Saving progress lets it try again from the last step.`,
+      "agent-reliability", n.resume ? undefined : { label: "Save progress", set: { resume: true } });
+    if (a.harm > 0.005) {
+      const guard = has("guard"), people = next.find((x) => x.kind === "human");
+      add(a.harm > 0.02 ? "fail" : "warn", n, `${pct(a.harm)} of tasks end in a harmful action`,
+        !people ? "It can act on a wrong answer with nobody looking. Let a person approve the riskiest tasks, or make its tools read-only." : shareOf(people) < RISKY ? `About ${pct(RISKY)} of tasks could do damage, and people see only ${pct(shareOf(people))}.` : !guard ? "Text it reads can contain instructions planted by someone else. Check that text before the agent sees it." : "Fewer mistakes is the way down from here. Let it check its own work.",
+        "agent-safety", !people ? { label: "Add human approval", add: "human" } : !guard && shareOf(people) >= RISKY ? { label: "Add a guardrail", add: "guard" } : undefined);
+    }
+    if (n.maxSteps === undefined) add("warn", n, `${name(n)} has no step limit`, "A few tasks in every hundred go round in circles, and each one pays for hundreds of steps. Stop them and hand them to a person.", "agent-reliability", { label: `Stop after ${steps * 3} steps`, set: { maxSteps: steps * 3 } });
+    else if (n.maxSteps < steps * 2) add("warn", n, `${name(n)} gives up too early`, `A typical task takes ${steps} steps and many need twice that, but it stops after ${n.maxSteps}.`, "agent-reliability", { label: `Allow ${steps * 3} steps`, set: { maxSteps: steps * 3 } });
+    if (mine < 0.93 && a.correct < 0.9) add(mine < 0.75 ? "fail" : "warn", n, `${name(n)} gets ${pct(1 - mine)} of tasks wrong, with no error`,
+      !has("tools", "vector") ? "It's answering from memory. Give it tools or documents, so that it can look things up."
+        : n.check ? `Each step is right ${(a.step * 100).toFixed(1)}% of the time, and ${steps} in a row have to be. Use a better model for hard steps, or split the work into shorter tasks.`
+        : `Each step is right ${(a.step * 100).toFixed(1)}% of the time, and ${steps} in a row have to be. Let it check its own work.`,
+      "agent-reliability", !has("tools", "vector") ? { label: "Add a tool server", add: "tools" } : n.check ? undefined : { label: "Check its work", set: { check: true } });
+    if (steps > 10 && !has("memory")) add("warn", n, `${name(n)} sends its whole history on every step`, `By the end of a task that's about ${steps + 1},000 tokens a call. Notes kept in a memory make each call shorter.`, "agent-context", { label: "Add a memory", add: "memory" });
+    if (a.seconds > 3 && g.edges.some((e) => e.to === n.id && ["service", "fn"].includes(g.nodes.find((x) => x.id === e.from)!.kind)))
+      add("warn", n, `People wait ${span(a.seconds)} for ${name(n)}`, "A page can't stay open that long. Accept the task, put it in a queue, and show progress.", "agent-orchestration");
+    const kit = next.find((x) => x.kind === "tools");
+    if (kit?.dead && a.lost <= 0.01) add("fail", n, `${name(n)} can't reach its tools`, `About ${pct(TOOL_SHARE)} of its steps need one, so work is waiting or wrong.`, "agent-tools");
+  }
+  return out;
 }

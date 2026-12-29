@@ -3,6 +3,7 @@ export const LAB_GROUPS = [
   { name: "Data", about: "How it's stored, split up and found again." },
   { name: "Agreement", about: "Many machines, one answer." },
   { name: "Events", about: "Messages that repeat, pile up or arrive late." },
+  { name: "AI agents", about: "What repeating a model does to accuracy and cost." },
 ] as const;
 export const LABS = [
   { slug: "queueing", title: "Queueing", ask: "Why does everything fall apart at 90% busy?", lesson: "latency-and-throughput", minutes: 4, group: "Traffic" },
@@ -31,5 +32,7 @@ export const LABS = [
   { slug: "delivery-guarantees", title: "Delivery guarantees", ask: "The worker crashed. Was the card charged?", lesson: "idempotency", minutes: 4, group: "Events" },
   { slug: "consumer-groups", title: "Partitions and consumers", ask: "You doubled the consumers. Why is it no faster?", lesson: "event-streams", minutes: 4, group: "Events" },
   { slug: "late-events", title: "Late events", ask: "When is it safe to say the minute is over?", lesson: "batch-and-stream", minutes: 4, group: "Events" },
+  { slug: "agent-accuracy", title: "Mistakes that multiply", ask: "Right 95% of the time. Why does the whole task fail?", lesson: "agent-reliability", minutes: 3, group: "AI agents" },
+  { slug: "agent-context", title: "The growing prompt", ask: "Twice the steps. Why four times the bill?", lesson: "agent-context", minutes: 3, group: "AI agents" },
 ] as const;
 export type LabSlug = (typeof LABS)[number]["slug"];

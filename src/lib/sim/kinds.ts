@@ -17,7 +17,7 @@ export interface KindSpec {
   to: Kind[];
 }
 
-export const GROUPS = ["Edge", "Compute", "Data", "Messaging", "AI and outside services", "Operations"] as const;
+export const GROUPS = ["Edge", "Compute", "Data", "Messaging", "AI and outside services", "Agents", "Operations"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const KINDS: Record<Kind, KindSpec> = {
@@ -35,7 +35,7 @@ export const KINDS: Record<Kind, KindSpec> = {
     to: ["lb", "service", "fn", "auth", "monitor"] },
   service: { name: "App server", short: "Stateless", capacity: 1_000, base: 20, cost: 70, max: 60, lesson: "scaling", group: "Compute",
     about: "Runs your code. Stateless, so you scale it by adding copies. Autoscaling adds them for you, after a short delay.",
-    to: ["service", "lb", "gateway", "fn", "cache", "db", "nosql", "replica", "queue", "stream", "blob", "search", "auth", "coord", "model", "vector", "external", "monitor"] },
+    to: ["service", "lb", "gateway", "fn", "cache", "db", "nosql", "replica", "queue", "stream", "blob", "search", "auth", "coord", "model", "vector", "agent", "external", "monitor"] },
   cache: { name: "Cache", short: "In memory", capacity: 80_000, base: 1, cost: 120, max: 10, lesson: "caching", group: "Data",
     about: "Answers hot reads from memory. Misses fall through to the database. After a restart it is empty and warms up over several seconds.",
     to: [] },
@@ -47,7 +47,7 @@ export const KINDS: Record<Kind, KindSpec> = {
     to: [] },
   queue: { name: "Queue", short: "Buffer", capacity: 50_000, base: 3, cost: 150, max: 6, lesson: "queues", group: "Messaging",
     about: "Accepts writes now so workers can process them later. Absorbs spikes, but cannot fix a permanent shortfall.",
-    to: ["worker", "fn"] },
+    to: ["worker", "fn", "agent"] },
   worker: { name: "Worker", short: "Consumer", capacity: 450, base: 30, cost: 70, max: 60, lesson: "queues", group: "Compute",
     about: "Pulls from a queue at its own pace and writes the result to storage.",
     to: ["db", "nosql", "cache", "blob", "search", "warehouse", "push", "external", "model", "vector", "queue", "stream", "coord", "monitor"] },
@@ -68,13 +68,13 @@ export const KINDS: Record<Kind, KindSpec> = {
     to: ["lb", "gateway", "service", "fn"] },
   fn: { name: "Functions", short: "Serverless", capacity: 50, base: 25, cost: 0, max: 400, lesson: "serverless", group: "Compute",
     about: "Starts a copy for each bit of load and nothing when idle, up to a limit you choose. New copies start cold, which adds a delay. You pay per request, which is cheap when quiet and expensive when busy.",
-    to: ["fn", "cache", "db", "nosql", "replica", "queue", "stream", "blob", "search", "warehouse", "push", "auth", "coord", "model", "vector", "external", "monitor"] },
+    to: ["fn", "cache", "db", "nosql", "replica", "queue", "stream", "blob", "search", "warehouse", "push", "auth", "coord", "model", "vector", "agent", "external", "monitor"] },
   nosql: { name: "Key-value store", short: "Partitioned", capacity: 6_000, base: 5, cost: 250, max: 40, lesson: "nosql", group: "Data",
     about: "Splits data over many nodes and keeps three copies, so it scales writes by adding nodes. A write costs three units of work. Reading from a majority is fresher, slower and costs twice as much.",
     to: ["stream"] },
   stream: { name: "Event stream", short: "Ordered log", capacity: 100_000, base: 4, cost: 300, max: 10, lesson: "event-streams", group: "Messaging",
     about: "Keeps an ordered log that many consumers read at their own pace. Unlike a queue, every connected consumer gets every event, so one slow reader doesn't hold up the others.",
-    to: ["worker", "fn", "warehouse"] },
+    to: ["worker", "fn", "warehouse", "agent"] },
   scheduler: { name: "Scheduler", short: "Batch jobs", capacity: 1_000_000, base: 0, cost: 10, max: 1, lesson: "job-scheduling", group: "Messaging",
     about: "Starts work by the clock, not by user request. It runs a short batch every so often, like a nightly job sped up.",
     to: ["queue", "stream", "worker", "fn", "service"] },
@@ -102,25 +102,48 @@ export const KINDS: Record<Kind, KindSpec> = {
   monitor: { name: "Monitoring", short: "Metrics, logs", capacity: 120_000, base: 2, cost: 150, max: 10, lesson: "observability", group: "Operations",
     about: "Collects metrics, logs and traces. Nothing waits for it, so losing it doesn't hurt users. You just can't see what's happening.",
     to: [] },
+  agent: { name: "Agent", short: "Model in a loop", capacity: 40, base: 5, cost: 70, max: 60, lesson: "agents", group: "Agents",
+    about: "Works on a task in steps: asks a model what to do, uses a tool, looks at the result, and goes round again. One copy gets through 40 steps a second, because it mostly waits.",
+    to: ["model", "router", "tools", "memory", "vector", "guard", "human", "agent", "queue", "stream", "db", "nosql", "cache", "blob", "push", "monitor"] },
+  router: { name: "Model router", short: "Picks a model", capacity: 5_000, base: 8, cost: 60, max: 10, lesson: "agent-operations", group: "Agents",
+    about: "Sends easy steps to a small model and hard ones to a large model. If one kind is down, the other takes everything.",
+    to: ["model"] },
+  tools: { name: "Tool server", short: "Actions, lookups", capacity: 800, base: 60, cost: 80, max: 20, lesson: "agent-tools", group: "Agents",
+    about: "Everything an agent may do or look up, behind one door that checks each call. Often speaks the Model Context Protocol (MCP). Six steps in ten use it.",
+    to: ["db", "nosql", "replica", "search", "blob", "warehouse", "external", "service", "fn", "monitor"] },
+  memory: { name: "Agent memory", short: "Notes, progress", capacity: 6_000, base: 6, cost: 150, max: 10, lesson: "agent-context", group: "Agents",
+    about: "Keeps notes outside the prompt. Without it, every step sends the whole history again, so long tasks get slower and dearer as they go.",
+    to: [] },
+  guard: { name: "Guardrail", short: "Checks content", capacity: 1_000, base: 40, cost: 200, max: 20, lesson: "agent-safety", group: "Agents",
+    about: "Looks for planted instructions in everything the agent reads, and for things it shouldn't say or do. Catches about nine in ten. Tasks wait for it, so when it's down they stop.",
+    to: [] },
+  human: { name: "Human approval", short: "People decide", capacity: 0.05, base: 20_000, cost: 3_000, max: 200, lesson: "agent-safety", group: "Agents",
+    about: "People approve the riskiest tasks before anything happens. One person decides about 180 an hour, so choose carefully what reaches them.",
+    to: [] },
 };
 
 export const PALETTE = (Object.keys(KINDS) as Kind[]);
 /** Things with no place of their own: they sit wherever their users are. */
 export const GLOBAL: readonly Kind[] = ["dns", "cdn", "waf", "external"];
 /** Optional dependencies a compute node calls for a share of its requests. */
-export const SHARED: readonly Kind[] = ["search", "model", "vector", "external"];
-const NEEDS_SHARE: Partial<Record<Kind, number>> = { search: 0.2, model: 0.05, vector: 0.05, external: 1 };
+export const SHARED: readonly Kind[] = ["search", "model", "vector", "external", "agent", "human"];
+const NEEDS_SHARE: Partial<Record<Kind, number>> = { search: 0.2, model: 0.05, vector: 0.05, external: 1, agent: 1, human: 0.1 };
 export const shareOf = (n: SimNode) => n.share ?? NEEDS_SHARE[n.kind] ?? 1;
 /** Dollars a month for each request per second a function serves. */
 export const FN_RATE = 0.5;
 
 /** One instance's figures, using the design's own where it has them. */
-export const capOf = (n: SimNode) => n.cap ?? KINDS[n.kind].capacity;
-export const baseOf = (n: SimNode) => n.base ?? KINDS[n.kind].base;
-export const priceOf = (n: SimNode) => n.price ?? (n.kind === "fn" ? FN_RATE : KINDS[n.kind].cost);
+const SMALL = { capacity: 90, base: 150, cost: 700 };
+const spec = (n: SimNode) => (n.tier === "small" ? SMALL : KINDS[n.kind]);
+export const capOf = (n: SimNode) => n.cap ?? spec(n).capacity;
+export const baseOf = (n: SimNode) => n.base ?? spec(n).base;
+export const priceOf = (n: SimNode) => n.price ?? (n.kind === "fn" ? FN_RATE : spec(n).cost);
+export const stepsOf = (n: SimNode) => n.steps ?? 8;
+/** Work one instance finishes in a second. An agent's capacity is in steps, and its work arrives as tasks. */
+export const eachOf = (n: SimNode) => capOf(n) / (n.kind === "agent" ? stepsOf(n) : 1);
 
 export function nodeCapacity(n: SimNode, instances = n.instances) {
-  return n.dead ? 0 : (capOf(n) * instances * (n.size ?? 1)) / (n.slow ?? 1);
+  return n.dead ? 0 : (eachOf(n) * instances * (n.size ?? 1)) / (n.slow ?? 1);
 }
 export function nodeCost(n: SimNode, st?: NodeState) {
   if (n.kind === "fn") return n.dead ? 0 : (st?.in ?? 0) * priceOf(n);
@@ -157,6 +180,7 @@ export function makeNode(kind: Kind, id: string, x: number, y: number, extra: Pa
   if (kind === "fn") n.instances = 100;
   if (kind === "scheduler") n.rate = 1_000;
   if (kind === "dns") n.ttl = 5;
+  if (kind === "agent") Object.assign(n, { steps: 8, maxSteps: 25, resume: true });
   if (kind === "db" || kind === "replica") n.size = 1;
   return { ...n, ...extra };
 }

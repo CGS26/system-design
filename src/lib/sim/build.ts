@@ -1,13 +1,17 @@
 import { KINDS, edgeProblem, makeNode } from "./kinds";
+import { RISKY } from "./agents";
 import type { Graph, Kind, SimEdge, SimNode, SimState } from "./types";
 import type { Finding } from "./diagnose";
 
 /** What people reach for most, in the order a first design needs them. */
 export const COMMON: readonly Kind[] = ["lb", "service", "cache", "db", "cdn", "replica", "queue", "worker"];
+/** The same for a design with agents in it. */
+export const COMMON_AGENTS: readonly Kind[] = ["agent", "model", "tools", "memory", "guard", "human", "router", "queue", "db"];
 /** The likeliest next part after each kind. The rest of what it can reach comes after these. */
 const NEXT: Partial<Record<Kind, Kind[]>> = {
   client: ["cdn", "lb", "gateway", "service"], cdn: ["lb", "blob", "service"], lb: ["service", "fn"], gateway: ["service", "lb", "auth"],
   service: ["cache", "db", "queue", "nosql", "search"], db: ["replica", "stream"], queue: ["worker"], stream: ["worker", "warehouse"], worker: ["db", "push", "blob"], dns: ["cdn", "lb"], fn: ["db", "nosql", "queue"], scheduler: ["queue"],
+  agent: ["model", "tools", "memory", "guard", "human"], router: ["model"], tools: ["db", "external", "search"],
 };
 export function nextKinds(kind: Kind): { likely: Kind[]; rest: Kind[] } {
   const all = KINDS[kind].to, likely = (NEXT[kind] ?? all.slice(0, 4)).filter((k) => all.includes(k));
@@ -20,11 +24,13 @@ const FRONT: readonly Kind[] = ["dns", "waf", "cdn", "gateway", "lb"];
 const CALLERS: Partial<Record<Kind, Kind[]>> = {
   service: ["lb", "gateway", "socket", "cdn", "dns", "client"], fn: ["gateway", "lb", "queue", "client"], socket: ["lb", "client"], worker: ["queue", "stream"],
   replica: ["db"], blob: ["cdn", "service", "fn"], warehouse: ["stream", "worker"], push: ["worker"],
+  agent: ["queue", "stream", "service", "fn"], tools: ["agent"], memory: ["agent"], guard: ["agent"], human: ["agent"], router: ["agent"],
+  model: ["router", "agent", "service", "fn", "worker"], vector: ["agent", "service", "fn", "worker"],
 };
 const DEFAULT_CALLERS: Kind[] = ["service", "fn", "worker"];
 
 export function freeId(g: Graph, kind: Kind): string {
-  const stem = { client: "users", service: "app", blob: "files", worker: "workers" }[kind as string] ?? kind;
+  const stem = { client: "users", service: "app", blob: "files", worker: "workers", human: "approval", guard: "guardrail" }[kind as string] ?? kind;
   let i = 1;
   while (g.nodes.some((n) => n.id === (i === 1 ? stem : `${stem}-${i}`))) i++;
   return i === 1 ? stem : `${stem}-${i}`;
@@ -83,7 +89,7 @@ export function smartAdd(g: Graph, kind: Kind, tall = false): Added {
   const pref = CALLERS[kind] ?? DEFAULT_CALLERS;
   const best = pref.flatMap((k) => g.nodes.filter((n) => n.kind === k))[0];
   const callers = kind === "client" || kind === "scheduler" || !best ? [] : peersOf(g, best);
-  const twin = ["service", "worker", "fn", "client"].includes(kind) ? g.nodes.find((n) => n.kind === kind) : undefined;
+  const twin = ["service", "worker", "fn", "client", "agent"].includes(kind) ? g.nodes.find((n) => n.kind === kind) : undefined;
   const last = callers.at(-1) ?? twin ?? g.nodes[0];
   const near = twin ?? last;
   const spot = twin || !callers.length ? freeSpot(g, near.x, near.y + (tall ? 0 : 110), tall)
@@ -94,6 +100,11 @@ export function smartAdd(g: Graph, kind: Kind, tall = false): Added {
   const before = next.edges.length;
   next = join(next, callers.map((c) => ({ from: c.id, to: id })));
   if (twin) next = join(next, targets(g, twin.id).map((to) => ({ from: id, to })));
+  // A router goes between the agents and the models they were calling.
+  if (kind === "router") {
+    const direct = next.edges.filter((e) => callers.some((c) => c.id === e.from) && next.nodes.find((n) => n.id === e.to)!.kind === "model");
+    next = join({ ...next, edges: next.edges.filter((e) => !direct.includes(e)) }, direct.map((e) => ({ from: id, to: e.to })));
+  }
   // A replica is only useful if the app servers read from it.
   if (kind === "replica" && best) next = join(next, g.edges.filter((e) => e.to === best.id).map((e) => ({ from: e.from, to: id })));
   if (kind === "scheduler") { const q = g.nodes.find((n) => n.kind === "queue") ?? g.nodes.find((n) => n.kind === "worker"); if (q) next = join(next, [{ from: id, to: q.id }]); }
@@ -106,6 +117,14 @@ const grow = (g: Graph, ids: string[], patch: (n: SimNode) => Partial<SimNode>):
 /** One sensible change that answers a finding, or null when the choice belongs to the designer. */
 export function fixFor(g: Graph, f: Finding, s: SimState, tall = false): Fix | null {
   const added = (label: string, kind: Kind): Fix | null => { const a = smartAdd(g, kind, tall); return a.wired ? { label, graph: a.graph } : null; };
+  if (f.fix) {
+    const { label, set, add } = f.fix;
+    if (!add) return { label, graph: grow(g, [f.node!], () => set!) };
+    const a = addAfter(g, add, f.node!, null, tall);
+    // Nobody can approve what they don't see: send every risky task, and enough people to read them.
+    const people = add === "human" ? { share: RISKY, instances: Math.min(KINDS.human.max, Math.ceil(((s.nodes[f.node!]?.in ?? 0) * RISKY) / (KINDS.human.capacity * 0.7)) || 1) } : {};
+    return a.wired ? { label, graph: grow(a.graph, [a.id], () => people) } : null;
+  }
   if (!f.node) {
     if (f.lesson === "abuse") return added("Add a firewall", "waf");
     if (f.lesson === "cdn") return added("Add a CDN", "cdn");
@@ -127,7 +146,7 @@ export function fixFor(g: Graph, f: Finding, s: SimState, tall = false): Fix | n
     if (n.kind === "db") return null;
   }
   // Waiting messages mean the reader is short of hands, not the queue.
-  const short = n.kind === "queue" ? g.nodes.find((x) => x.kind === "worker" && targets(g, n.id).includes(x.id) && !x.dead) : n;
+  const short = n.kind === "queue" ? g.nodes.find((x) => ["worker", "agent"].includes(x.kind) && targets(g, n.id).includes(x.id) && !x.dead) : n;
   if (!short || KINDS[short.kind].max <= 1 || short.kind === "model") return null;
   const team = peersOf(g, short).filter((x) => !x.dead);
   const load = Math.max(...team.map((x) => (s.nodes[x.id]?.instances ?? x.instances) * Math.max(s.nodes[x.id]?.util ?? 0, 0)));
@@ -154,7 +173,7 @@ export function addAfter(g: Graph, kind: Kind, from: string, at: { x: number; y:
   const spot = at ?? (tall ? freeSpot(g, src.x, src.y + 110, true) : freeSpot(g, src.x + 200, src.y));
   let next = join({ ...g, nodes: [...g.nodes, makeNode(kind, id, spot.x, spot.y)] }, [{ from, to: id }]);
   // One more server beside others takes on the same work they do.
-  const twin = ["service", "worker", "fn"].includes(kind) && targets(g, from).map((t) => g.nodes.find((n) => n.id === t)!).find((n) => n.kind === kind);
+  const twin = ["service", "worker", "fn", "agent"].includes(kind) && targets(g, from).map((t) => g.nodes.find((n) => n.id === t)!).find((n) => n.kind === kind);
   if (twin) next = join(next, targets(g, twin.id).map((to) => ({ from: id, to })));
   return { graph: next, id, wired: next.edges.length - g.edges.length };
 }

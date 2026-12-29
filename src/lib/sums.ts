@@ -79,7 +79,7 @@ export const SUMS: Sum[] = [
       if (v.w > v.n || v.r > v.n) return { value: "?", note: `There are only ${v.n} copies.` };
       return { value: v.r + v.w > v.n ? "Overlaps" : "May be stale", note: `Can lose ${v.n - v.w} and still write, ${v.n - v.r} and still read` };
     } },
-  { id: "agent", title: "An agent's chances", text: "{steps} steps, each right {ok} of the time", link: "/learn/ai-systems",
+  { id: "agent", title: "An agent's chances", text: "{steps} steps, each right {ok} of the time", link: "/learn/agent-reliability",
     fields: { steps: n("10", "Steps"), ok: n("95%", "How often a step is right", "percent") },
     run: (v) => (whole(v.steps) ? { value: v.ok ** v.steps > 0.99 ? nines(v.ok ** v.steps) : `${Math.round(v.ok ** v.steps * 100)}%`, note: "Finish with no mistake, if nothing catches one" } : NEEDS_WHOLE) },
   { id: "tokens", title: "Model bill", text: "{calls} calls a day × {tokens} tokens, at ${price} per million", link: "/learn/cost",

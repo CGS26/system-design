@@ -4,11 +4,12 @@ import { useId } from "react";
 import { Glyph } from "../glyph";
 import { Icon } from "./icons";
 import { statusText } from "../diagram";
-import { GLOBAL, KINDS, SHARED, baseOf, capOf, edgeProblem, nodeCapacity, nodeCost, priceOf, shareOf } from "@/lib/sim/kinds";
+import { GLOBAL, KINDS, SHARED, baseOf, capOf, edgeProblem, nodeCapacity, nodeCost, priceOf, shareOf, stepsOf } from "@/lib/sim/kinds";
 import { JUNK_LEAK } from "@/lib/sim/engine";
+import { EASY } from "@/lib/sim/agents";
 import { worldOf } from "@/lib/sim/world";
 import { NumberField } from "./number-field";
-import { compact, ms, pct, usd } from "@/lib/format";
+import { compact, few, ms, pct, span, usd } from "@/lib/format";
 import type { CacheMode, Graph, SimNode, SimState } from "@/lib/sim/types";
 
 export function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
@@ -92,15 +93,20 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
       {node.kind !== "client" && (
         <dl className="num grid grid-cols-2 gap-y-2 text-[15px]">
           <dt className="text-mute">Now</dt><dd className="text-right font-medium">{statusText(node, st)}</dd>
-          <dt className="text-mute">Typical / slowest 1%</dt><dd className="text-right font-medium">{node.dead ? "No reply" : `${ms(st?.p50 ?? 0)} / ${ms(st?.p99 ?? 0)}`}</dd>
-          <dt className="text-mute">Capacity</dt><dd className="text-right font-medium">{compact(nodeCapacity({ ...node, dead: false }, node.kind === "fn" ? node.instances : st?.instances))}/s</dd>
+          {st?.agent && !node.dead && <>
+            <dt className="text-mute">Correct</dt><dd className="text-right font-medium">{pct(st.agent.correct)}</dd>
+            <dt className="text-mute">One task takes</dt><dd className="text-right font-medium">{span(st.agent.seconds)}</dd>
+            <dt className="text-mute">Model calls / tokens</dt><dd className="text-right font-medium">{Math.round(st.agent.calls)} / {compact(st.agent.tokens)}</dd>
+          </>}
+          {node.kind !== "agent" && <><dt className="text-mute">Typical / slowest 1%</dt><dd className="text-right font-medium">{node.dead ? "No reply" : `${ms(st?.p50 ?? 0)} / ${ms(st?.p99 ?? 0)}`}</dd></>}
+          <dt className="text-mute">Capacity</dt><dd className="text-right font-medium">{node.kind === "human" ? `${compact(nodeCapacity({ ...node, dead: false }) * 3600)}/hour` : `${few(nodeCapacity({ ...node, dead: false }, node.kind === "fn" ? node.instances : st?.instances))}${node.kind === "agent" ? " tasks" : ""}/s`}</dd>
           <dt className="text-mute">Cost a month</dt><dd className="text-right font-medium">{usd(nodeCost(node, st))}</dd>
         </dl>
       )}
 
-      {spec.max > 1 && <Stepper label={node.kind === "fn" ? "Most copies at once" : node.kind === "nosql" ? "Nodes" : node.kind === "stream" ? "Brokers" : node.autoscale ? "Minimum instances" : "Instances"} value={node.instances} min={1} max={spec.max} onChange={(instances) => onChange({ instances })} />}
+      {spec.max > 1 && <Stepper label={node.kind === "fn" ? "Most copies at once" : node.kind === "nosql" ? "Nodes" : node.kind === "stream" ? "Brokers" : node.kind === "human" ? "People" : node.autoscale ? "Minimum instances" : "Instances"} value={node.instances} min={1} max={spec.max} onChange={(instances) => onChange({ instances })} />}
       {(node.autoscale || node.kind === "fn") && st && <p className="num -mt-3 text-sm text-mute">Running {st.instances} right now</p>}
-      {(node.kind === "service" || node.kind === "worker") && (
+      {(node.kind === "service" || node.kind === "worker" || node.kind === "agent") && (
         <label className="flex min-h-11 items-center justify-between text-[15px]">Autoscale<input type="checkbox" className="size-5 accent-(--ink)" checked={Boolean(node.autoscale)} onChange={(e) => onChange({ autoscale: e.target.checked })} /></label>
       )}
       {store && (
@@ -132,8 +138,20 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
           <Slider label="Answers cached for (TTL)" value={node.ttl ?? 5} min={0} max={30} step={1} text={`${node.ttl ?? 5} s`} onChange={(ttl) => onChange({ ttl })} />
         </>
       )}
+      {node.kind === "agent" && (
+        <>
+          {!given && <Slider label="Steps a task needs" value={stepsOf(node)} min={1} max={40} step={1} text={`${stepsOf(node)}`} onChange={(steps) => onChange({ steps })} />}
+          <Slider label="Stop after" value={node.maxSteps ?? 101} min={2} max={101} step={1} text={node.maxSteps ? `${node.maxSteps} steps` : "No limit"} onChange={(v) => onChange({ maxSteps: v > 100 ? undefined : v })} />
+          <Check label="Check its own work" note="A second look at each step. Finds about two mistakes in three, for 30% more model calls." on={node.check} onChange={(check) => onChange({ check: check || undefined })} />
+          <Check label="Save progress after each step" note="A failed call is tried again from there, and work waits when something is down or full. Without it, one failure loses the task." on={node.resume} onChange={(resume) => onChange({ resume: resume || undefined })} />
+          {!given && graph.edges.some((e) => e.from === node.id && ["agent", "queue"].includes(graph.nodes.find((x) => x.id === e.to)!.kind)) && <Slider label="Parts it hands on" value={node.fanout ?? 1} min={1} max={20} step={1} text={`${node.fanout ?? 1} for each task`} onChange={(fanout) => onChange({ fanout })} />}
+        </>
+      )}
+      {node.kind === "model" && <Pick label="Model" value={node.tier ?? "large"} options={[["large", "Large"], ["small", "Small and quick"]]} onChange={(t) => onChange({ tier: t === "small" ? "small" : undefined })} />}
+      {node.kind === "tools" && <Check label="Can only look things up" note="Read-only tools can’t do damage, whatever the agent decides." on={node.readonly} onChange={(readonly) => onChange({ readonly: readonly || undefined })} />}
+      {node.kind === "router" && <><Slider label="Steps sent to small models" value={node.easy ?? EASY} text={pct(node.easy ?? EASY)} onChange={(easy) => onChange({ easy })} /><p className="-mt-3 text-sm text-mute">About {pct(EASY)} are easy. Beyond that, hard steps go to a model that gets more of them wrong.</p></>}
       {given && <p className="rounded-lg bg-raised p-3 text-sm">This is part of the brief, so what it needs is fixed.</p>}
-      {!given && SHARED.includes(node.kind) && <Slider label={node.kind === "external" ? "Writes that need it" : "Reads that need it"} value={shareOf(node)} text={pct(shareOf(node))} onChange={(share) => onChange({ share })} />}
+      {!given && SHARED.includes(node.kind) && graph.edges.some((e) => e.to === node.id && (node.kind === "human" || ["service", "fn", "worker"].includes(graph.nodes.find((x) => x.id === e.from)!.kind))) && <Slider label={node.kind === "human" ? "Tasks a person sees" : node.kind === "agent" ? "Writes that start a task" : node.kind === "external" ? "Writes that need it" : "Reads that need it"} value={shareOf(node)} text={pct(shareOf(node))} onChange={(share) => onChange({ share })} />}
       {!given && node.kind === "worker" && <Slider label="Fan-out" value={Math.log10(node.fanout ?? 1)} max={3} step={0.05} text={`1 in, ${Math.round(node.fanout ?? 1)} out`} onChange={(v) => onChange({ fanout: Math.round(10 ** v) })} />}
       {!given && node.kind === "scheduler" && <Slider label="Jobs a second in a batch" value={node.rate ?? 1000} min={100} max={20_000} step={100} text={compact(node.rate ?? 1000)} onChange={(rate) => onChange({ rate })} />}
       {node.kind === "client" && !graded && crowd > (node.users ?? 1) && <Slider label="Share of the traffic" value={node.users ?? 1} min={1} max={20} step={1} text={pct((node.users ?? 1) / crowd)} onChange={(users) => onChange({ users })} />}
@@ -162,8 +180,8 @@ export function Inspector({ node, graph, sim, onChange, onConnect, onDuplicate, 
         <fieldset key={node.id} className="space-y-2">
           <legend className="text-[15px] font-medium">Figures for one instance</legend>
           <p className="text-sm text-mute">Use numbers from your own system or a price list.</p>
-          <NumberField label="Requests a second" unit="/s" min={1} max={1_000_000} value={capOf(node)} onChange={(cap) => onChange({ cap })} />
-          <NumberField label="Time for each" unit="ms" min={0.1} max={10_000} value={baseOf(node)} onChange={(base) => onChange({ base })} />
+          <NumberField label={node.kind === "agent" ? "Steps a second" : "Requests a second"} unit="/s" min={node.kind === "human" ? 0.001 : 1} max={1_000_000} value={capOf(node)} onChange={(cap) => onChange({ cap })} />
+          <NumberField label="Time for each" unit="ms" min={0.1} max={node.kind === "human" ? 3_600_000 : 10_000} value={baseOf(node)} onChange={(base) => onChange({ base })} />
           <NumberField label={node.kind === "fn" ? "Cost a month per request/s" : "Cost a month"} unit="$" min={0} max={100_000} value={priceOf(node)} onChange={(price) => onChange({ price })} />
           {(node.cap ?? node.base ?? node.price) !== undefined && <button className="link min-h-9 text-[15px]" onClick={() => onChange({ cap: undefined, base: undefined, price: undefined })}>Use the standard figures</button>}
         </fieldset>

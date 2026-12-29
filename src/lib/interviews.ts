@@ -236,6 +236,32 @@ export const INTERVIEWS: Interview[] = [
     ],
     say: ["What to split the data by, and what happens at a city's edge", "Why waiting two seconds to match can give everybody a better ride", "What a rider sees while the driver is in a tunnel", "How prices react to demand without surprising people"],
   },
+  {
+    slug: "support-agent", title: "Customer support agent", level: "Advanced",
+    prompt: "Design an AI agent that answers customers and fixes their problems, including giving refunds.",
+    facts: ["60,000 conversations a day, with a peak of 3 times the average", "A conversation takes about 7 steps, and checking adds a few calls", "One conversation in five needs an action that could do damage", "One person can approve about 180 actions an hour"],
+    needs: [
+      { text: "A message hidden in a review can't make it pay out", key: true }, { text: "One customer never sees another's data", key: true },
+      { text: "A conversation isn't lost when the model is down", key: true }, { text: "Every reply arrives in under a second", key: false },
+      { text: "It never needs a person", key: false }, { text: "It uses the newest model for every step", key: false },
+    ],
+    estimates: [
+      { ask: "Model calls a second at peak, at 9 a conversation", unit: "a second", answer: 19, working: "60,000 ÷ 86,400 × 3 is about 2 conversations a second. Times 9 calls is about 19." },
+      { ask: "People needed to approve risky actions at peak", unit: "people", answer: 8, working: "2 a second × 20% × 3,600 = 1,440 an hour. At 180 each, that's 8 with no slack, so plan for 12." },
+    ],
+    traffic: mix(100, 0.98),
+    goal: { maxError: 0.01, maxP99: 200, maxCost: 48_000, survive: ["service"], agent: { correct: 0.9, harm: 0.003, seconds: 60 } },
+    solution: {
+      nodes: [n("client", "customers", 0, R), n("lb", "lb", C, R), n("service", "desk-1", 2 * C, 0), n("service", "desk-2", 2 * C, 2 * R), n("db", "tickets", 3 * C, 0), n("queue", "inbox", 3 * C, 2 * R), n("agent", "agent", 4 * C, 2 * R, { steps: 7, maxSteps: 21, check: true, instances: 2 }), n("model", "model", 5 * C, 0, { instances: 3 }), n("guard", "guardrail", 5 * C, R), n("tools", "tools", 5 * C, 2 * R), n("human", "approval", 5 * C, 3 * R, { instances: 12, share: 0.2 }), n("external", "orders", 6 * C, 2 * R)],
+      edges: edges("customers>lb lb>desk-1 lb>desk-2 desk-1>tickets desk-2>tickets desk-1>inbox desk-2>inbox inbox>agent agent>model agent>guardrail agent>tools agent>approval tools>orders"),
+    },
+    decisions: [
+      { ask: "Where do you enforce the refund limit?", options: ["In the instructions to the model", "In the refund tool, in code", "In the guardrail model", "In a weekly report"], right: 1, why: "The rule must hold even when the model has been fooled. Only code outside it can promise that.", lesson: "agent-safety" },
+      { ask: "The model is unreachable for ten minutes. What happens to conversations in progress?", options: ["They fail, and customers start again", "They wait, and continue from the last saved step", "The agent guesses", "They all go to people at once"], right: 1, why: "Progress saved after each step turns an outage into a pause.", lesson: "agent-reliability" },
+      { ask: "Which measure shows that it's helping?", options: ["Conversations with no person involved", "Tokens for each reply", "Problems that didn't come back within a week", "The error rate"], right: 2, why: "An agent can avoid people by being hard to escape. A solved problem stays solved.", lesson: "agent-operations" },
+    ],
+    say: ["Which actions need a person, and what happens if nobody answers", "How you'd test a new prompt before customers see it", "What a person sees when the agent hands over", "How you'd stop everything in a hurry"],
+  },
 ];
 const byId = new Map<string, Challenge>();
 export const getInterview = (slug: string | null) => INTERVIEWS.find((i) => i.slug === slug);
@@ -249,7 +275,8 @@ export function asChallenge(i: Interview): Challenge {
 const build = (i: Interview): Challenge => ({
   id: `interview-${i.slug}`, title: i.title, level: i.level, brief: i.prompt, hint: "", lesson: "putting-it-together",
   traffic: i.traffic, goal: { ...i.goal, open: true }, solution: i.solution,
-  start: { nodes: i.solution.nodes.filter((x) => x.kind === "client"), edges: [] },
+  // How long an agent's task is belongs to the question. The rest of its settings are the answer.
+  start: { nodes: i.solution.nodes.filter((x) => x.kind === "client" || x.kind === "agent").map((x) => (x.kind === "agent" ? n("agent", x.id, C, x.y, { steps: x.steps }) : x)), edges: [] },
 });
 
 export interface Answers { needs: number[]; estimates: string[]; decisions: (number | null)[]; graph?: Graph }

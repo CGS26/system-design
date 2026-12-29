@@ -3,8 +3,9 @@ import { GLOBAL, KINDS, makeNode as n } from "./kinds";
 import { DEFAULT_WORLD, standard } from "./world";
 import { MORE } from "./challenges-more";
 import { REAL } from "./challenges-real";
+import { AGENT } from "./challenges-agents";
 import { LEVELS, type Level } from "@/lib/curriculum";
-import { pct } from "@/lib/format";
+import { pct, span } from "@/lib/format";
 import type { Graph, Kind, SimNode, Traffic } from "./types";
 
 export interface Goal {
@@ -21,6 +22,8 @@ export interface Goal {
   maxThrottled?: number;
   /** Every confirmed write must already be on two machines. */
   durable?: boolean;
+  /** For agents: least share of tasks answered correctly, most that end in harm, and longest typical task in seconds. */
+  agent?: { correct: number; harm?: number; seconds?: number };
 }
 
 /** A bad day the design must get through: some parts changed, different traffic, or both. */
@@ -42,6 +45,8 @@ export interface Challenge {
   drills?: Drill[];
   /** A whole system with several problems at once. */
   real?: boolean;
+  /** Graded on how well an agent does its work. */
+  agents?: boolean;
   start: Graph;
   solution: Graph;
 }
@@ -137,11 +142,14 @@ const CORE: Challenge[] = [
 
 const rank = (c: Challenge) => LEVELS.findIndex((l) => l.name === c.level);
 /** Easiest first, then the finale, then whole systems. */
-export const CHALLENGES: Challenge[] = [...CORE.slice(0, -1), ...MORE].sort((a, b) => rank(a) - rank(b)).concat(CORE.slice(-1), REAL);
+export const CHALLENGES: Challenge[] = [...CORE.slice(0, -1), ...MORE].sort((a, b) => rank(a) - rank(b)).concat(CORE.slice(-1), REAL, AGENT);
+/** Problems are listed, counted and continued within their own set. */
+export type Group = "core" | "real" | "agents";
+export const groupOf = (c: Challenge): Group => (c.agents ? "agents" : c.real ? "real" : "core");
 
 /** Facts of the problem, not choices: changing these would dodge the question. */
-const GIVEN = ["share", "fanout", "rate", "slow", "region"] as const;
-const isGiven = (n: SimNode) => (["client", "external", "model", "scheduler"] as Kind[]).includes(n.kind) || (n.fanout ?? 1) > 1;
+const GIVEN = ["share", "fanout", "rate", "slow", "region", "steps", "readonly"] as const;
+const isGiven = (n: SimNode) => (["client", "external", "model", "scheduler", "agent"] as Kind[]).includes(n.kind) || (n.fanout ?? 1) > 1;
 const givenParts = (c: Challenge) => c.start.nodes.filter((x) => isGiven(x) || c.keep?.includes(x.id));
 export const fixedIds = (c: Challenge) => givenParts(c).map((x) => x.id);
 /** Names a part of the brief that the design has removed, unplugged or altered. */
@@ -152,7 +160,7 @@ export function missingPart(g: Graph, c: Challenge): string | null {
     if (!has || GIVEN.some((k) => has[k] !== want[k])) return name;
     const source = want.kind === "client" || want.kind === "scheduler";
     if (!g.edges.some((e) => (source ? e.from : e.to) === want.id)) return name;
-    if ((want.fanout ?? 1) > 1 && !g.edges.some((e) => e.from === want.id && (c.real || g.nodes.some((x) => x.id === e.to && x.kind === "push")))) return name;
+    if ((want.fanout ?? 1) > 1 && !g.edges.some((e) => e.from === want.id && (c.real || c.agents || g.nodes.some((x) => x.id === e.to && x.kind === "push")))) return name;
   }
   return null;
 }
@@ -173,8 +181,9 @@ export function grade(design: Graph, c: Challenge): Verdict {
   let cost = 0;
   // For whole systems, work done after the reply is watched the whole time, not just at the end.
   const fed = (x: SimNode) => (x.kind === "model" || x.kind === "external") && g.edges.some((e) => e.to === x.id && g.nodes.some((w) => w.id === e.from && w.kind === "worker"));
-  const later = g.nodes.filter((x) => ["worker", "push", "warehouse"].includes(x.kind) || (c.real && fed(x)));
+  const later = g.nodes.filter((x) => ["worker", "push", "warehouse", "agent", "human"].includes(x.kind) || (c.real && fed(x)));
   let lost: SimNode | undefined;
+  const did = { seen: false, correct: 1, harm: 0, lost: 0, seconds: 0 };
   let s = initSim(g);
   for (let i = 0; i < 800; i++) {
     s = step(g, { ...c.traffic, rps: c.traffic.rps * spikeAt(s.t, c.spike) }, s, dt);
@@ -183,6 +192,8 @@ export function grade(design: Graph, c: Challenge): Verdict {
     worstP99 = Math.max(worstP99, s.metrics.p99);
     worstThrottle = Math.max(worstThrottle, s.metrics.throttled);
     cost = Math.max(cost, s.metrics.cost);
+    const a = s.metrics.agents;
+    if (a) Object.assign(did, { seen: true, correct: Math.min(did.correct, a.correct), harm: Math.max(did.harm, a.harm), lost: Math.max(did.lost, a.lost), seconds: Math.max(did.seconds, a.seconds) });
     if (c.real) lost ??= later.find((x) => s.nodes[x.id].in > 0 && s.nodes[x.id].ok < 0.99);
   }
   const { goal } = c;
@@ -191,6 +202,13 @@ export function grade(design: Graph, c: Challenge): Verdict {
     { label: `Slowest 1% under ${goal.maxP99} ms`, actual: worstP99 ? `${Math.round(worstP99)} ms` : "no traffic served", pass: worstP99 > 0 && worstP99 <= goal.maxP99 },
     { label: `Cost up to $${goal.maxCost.toLocaleString("en-US")} a month`, actual: `$${Math.round(cost).toLocaleString("en-US")}`, pass: cost <= goal.maxCost },
   ];
+  if (goal.agent) {
+    const { correct, harm, seconds } = goal.agent, idle = did.seen ? "" : "no agent is working";
+    checks.push({ label: `At least ${pct(correct)} of tasks correct`, actual: idle || pct(did.correct), pass: did.seen && did.correct >= correct });
+    if (harm !== undefined) checks.push({ label: `Harmful actions under ${pct(harm)}`, actual: idle || pct(did.harm), pass: did.seen && did.harm <= harm });
+    if (seconds !== undefined) checks.push({ label: `A task takes under ${span(seconds)}`, actual: idle || span(did.seconds), pass: did.seen && did.seconds <= seconds });
+    checks.push({ label: "Loses under 1% of tasks", actual: idle || pct(did.lost), pass: did.seen && did.lost < 0.01 });
+  }
   // A gateway that rejects everyone would otherwise pass every other check.
   const maxThrottled = goal.maxThrottled ?? 0.01;
   if (goal.maxThrottled !== undefined || worstThrottle > maxThrottled)
@@ -199,7 +217,7 @@ export function grade(design: Graph, c: Challenge): Verdict {
   if (gone) checks.push({ label: "Keeps every part of the brief", actual: `${gone} is missing or not connected`, pass: false });
   // Losing work after accepting it isn't success: queues must keep up on average.
   const batch = Math.max(0, ...g.nodes.map((x) => x.rate ?? 0));
-  const behind = g.nodes.filter((x) => (x.kind === "queue" || x.kind === "stream") && s.nodes[x.id].queue > Math.max(c.traffic.rps * 10, batch * 6));
+  const behind = g.nodes.filter((x) => (x.kind === "queue" || x.kind === "stream") && s.nodes[x.id].queue > (g.edges.some((e) => e.from === x.id && g.nodes.some((a) => a.id === e.to && a.kind === "agent")) ? Math.max(10, s.nodes[x.id].in * 20) : Math.max(c.traffic.rps * 10, batch * 6)));
   if (behind.length) checks.push({ label: "Queues drain between bursts", actual: "backlog keeps growing", pass: false });
 
   // Work done after the reply still has to be done.
@@ -236,9 +254,10 @@ export function grade(design: Graph, c: Challenge): Verdict {
   }
   for (const d of c.drills ?? []) {
     const day = { ...g, nodes: g.nodes.map((x) => (d.ids?.includes(x.id) ? { ...x, ...d.set } : x)) };
-    const { errorRate, throttled } = settle(day, { ...c.traffic, ...d.traffic }, 30).metrics;
+    const { errorRate, throttled, agents: a } = settle(day, { ...c.traffic, ...d.traffic }, 30).metrics;
     // Turning people away only counts against a design that has no allowance for it.
-    const bad = errorRate > goal.maxError ? `${pct(errorRate)} errors` : goal.maxThrottled === undefined && throttled > 0.01 ? `${pct(throttled)} rejected` : "";
+    const bad = errorRate > goal.maxError ? `${pct(errorRate)} errors` : goal.maxThrottled === undefined && throttled > 0.01 ? `${pct(throttled)} rejected`
+      : goal.agent && a && a.lost > 0.01 ? `${pct(a.lost)} of tasks lost` : goal.agent && a && a.correct < goal.agent.correct - 0.15 ? `${pct(a.correct)} of tasks correct` : goal.agent?.harm !== undefined && a && a.harm > goal.agent.harm * 2 ? `${pct(a.harm)} harmful` : "";
     checks.push({ label: d.name, actual: bad || "copes", pass: !bad });
   }
   return { pass: checks.every((k) => k.pass), checks };

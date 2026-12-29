@@ -21,8 +21,12 @@ export const TRACKS = [
     lessons: ["security", "identity", "data-protection", "abuse"] },
   { title: "Running it for real", level: "Advanced", about: "Keeping it up, knowing when it isn't, and changing it safely.",
     lessons: ["resilience", "observability", "delivery-pipelines", "deployments", "testing", "performance", "incidents", "disaster-recovery", "multi-region", "migrations", "cost"] },
-  { title: "AI and the big picture", level: "Advanced", about: "Systems built around models, then a method that pulls the whole course together.",
-    lessons: ["ml-systems", "ranking-and-ads", "ai-systems", "model-serving", "putting-it-together"] },
+  { title: "AI systems", level: "Advanced", about: "Systems built around models: training them, ranking with them, and serving them.",
+    lessons: ["ml-systems", "ranking-and-ads", "ai-systems", "model-serving"] },
+  { title: "Agentic AI", level: "Advanced", about: "Models that take steps, use tools and change things. How to make them right, safe and worth the money.",
+    lessons: ["agents", "agent-tools", "agent-context", "agent-reliability", "agent-orchestration", "agent-safety", "agent-operations"] },
+  { title: "The big picture", level: "Advanced", about: "A method that pulls the whole course together.",
+    lessons: ["putting-it-together"] },
 ] as const;
 export const LESSON_ORDER: string[] = TRACKS.flatMap((t) => [...t.lessons]);
 /** Easiest first. Each case's own front matter says which level it belongs to. */
@@ -30,7 +34,7 @@ export const CASE_ORDER = [
   "blog", "todo-app", "url-shortener", "pastebin", "weather-app", "photo-gallery", "small-shop", "poll",
   "rate-limiter", "leaderboard", "typeahead", "notifications", "news-feed", "chat", "video", "web-crawler",
   "nearby-places", "hotel-booking", "online-judge",
-  "file-sync", "ticketing", "payments", "ride-hailing", "food-delivery", "email-service", "maps", "web-search", "ad-clicks", "ai-chat", "collaborative-editor", "metrics-platform", "key-value-store", "stock-exchange",
+  "file-sync", "ticketing", "payments", "ride-hailing", "food-delivery", "email-service", "maps", "web-search", "ad-clicks", "ai-chat", "support-agent", "research-agent", "coding-agent", "collaborative-editor", "metrics-platform", "key-value-store", "stock-exchange",
 ];
 export const LEVELS = [
   { name: "Beginner", about: "Everyday products on one or two servers. New words are explained as they come up." },

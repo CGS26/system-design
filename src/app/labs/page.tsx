@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHead } from "@/components/page-head";
 import { LABS, LAB_GROUPS } from "@/lib/labs";
-export const metadata: Metadata = { title: "Labs", description: "26 interactive experiments for ideas that are easier to see than to read: queueing, sharding, isolation levels, leader election and more." };
+export const metadata: Metadata = { title: "Labs", description: "28 interactive experiments for ideas that are easier to see than to read: queueing, sharding, isolation levels, leader election and more." };
 export default function Page() {
   return (
     <main id="main" className="wrap pb-20">

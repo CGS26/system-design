@@ -1,16 +1,17 @@
 "use client";
 import { useRef, useState } from "react";
-import { CHALLENGES } from "@/lib/sim/challenges";
+import { CHALLENGES, groupOf, type Group } from "@/lib/sim/challenges";
 import { CONCEPTS } from "@/lib/sim/concepts";
 import { NO_DESIGNS, renameSaved, type Saved } from "@/lib/saved";
 import { useStored } from "@/lib/store";
 import { PRESETS } from "@/lib/sim/presets";
 
-type Tab = "Challenges" | "Real systems" | "Concepts" | "Examples" | "Yours";
-const TABS: Tab[] = ["Challenges", "Real systems", "Concepts", "Examples", "Yours"];
+type Tab = "Challenges" | "Real systems" | "AI agents" | "Concepts" | "Examples" | "Yours";
+const TABS: Tab[] = ["Challenges", "Real systems", "AI agents", "Concepts", "Examples", "Yours"];
 const ABOUT: Record<Tab, string> = {
   Challenges: "A broken system, a budget and a pass mark.",
   "Real systems": "Several problems at once, tested on their worst days.",
+  "AI agents": "Up, fast and wrong. Marked on whether the work is right and safe.",
   Concepts: "One idea each, wired up and ready to break.",
   Examples: "The systems from the lessons and case studies.",
   Yours: "Designs you’ve saved in this browser.",
@@ -20,10 +21,11 @@ const ABOUT: Record<Tab, string> = {
 export function Library({ solved, current }: { solved: string[]; current?: string }) {
   const box = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<Tab>("Challenges");
-  const problems = (real: boolean) => CHALLENGES.filter((c) => Boolean(c.real) === real).map((c) => ({ href: `/playground?challenge=${c.id}`, title: c.title, about: c.brief, tag: solved.includes(c.id) ? "Solved" : c.level }));
+  const problems = (set: Group) => CHALLENGES.filter((c) => groupOf(c) === set).map((c) => ({ href: `/playground?challenge=${c.id}`, title: c.title, about: c.brief, tag: solved.includes(c.id) ? "Solved" : c.level }));
   const rows = {
-    Challenges: problems(false),
-    "Real systems": problems(true),
+    Challenges: problems("core"),
+    "Real systems": problems("real"),
+    "AI agents": problems("agents"),
     Concepts: Object.entries(CONCEPTS).map(([id, c]) => ({ href: `/playground?preset=${id}`, title: c.title, about: c.about, tag: "" })),
     Examples: Object.entries(PRESETS).filter(([id]) => !Object.hasOwn(CONCEPTS, id)).map(([id, p]) => ({ href: `/playground?preset=${id}`, title: p.title, about: "", tag: `${p.graph.nodes.length} parts` })),
     Yours: [],

@@ -1,6 +1,7 @@
-import { GLOBAL, KINDS, baseOf, capOf, nodeCapacity, nodeCost, shareOf } from "./kinds";
+import { GLOBAL, KINDS, baseOf, eachOf, nodeCapacity, nodeCost, shareOf, stepsOf } from "./kinds";
+import { EASY, qualityOf, workOf } from "./agents";
 import { delayOf, rulesOf, worldOf } from "./world";
-import type { Graph, Kind, Metrics, NodeState, SimNode, SimState, Traffic } from "./types";
+import type { AgentMetrics, AgentState, Graph, Kind, Metrics, NodeState, SimNode, SimState, Traffic } from "./types";
 
 /**
  * A fluid-flow model: traffic is a rate, not individual requests. Each tick
@@ -24,6 +25,11 @@ const PASS: Kind[] = ["dns", "waf", "lb", "gateway", "socket"];
 export const JUNK_LEAK = 0.03; // junk a firewall fails to recognise
 const COALESCE = 0.2; // writes left after a write-behind cache merges repeats
 const MAX_WAIT = 1; // seconds a request will sit in a node's queue before timing out
+/** People are given longer than machines before a request counts as lost. */
+const waitOf = (n: SimNode) => n.wait ?? (n.kind === "human" ? 20 : MAX_WAIT);
+const TRIES = 3; // attempts at a step when an agent saves its progress
+/** The parts that exist only to serve agents. */
+const AGENTIC: Kind[] = ["agent", "router", "tools", "memory", "guard", "human"];
 const WRITE_COST = 2; // a database write costs this many reads
 const DEAD: Path = { ok: 0, p50: 0, p99: 0, deg: 0 };
 const FREE: Path = { ok: 1, p50: 0, p99: 0, deg: 0 };
@@ -51,7 +57,7 @@ export function topoOrder(g: Graph): string[] {
 }
 
 function freshNode(n: SimNode): NodeState {
-  return { in: 0, util: 0, queue: 0, dropped: 0, ok: n.dead ? 0 : 1, instances: n.instances, p50: 0, p99: 0, warm: 1, scaleClock: 0, downFor: 0, cold: 0, path: n.dead ? 0 : 1, open: {}, lag: {} };
+  return { in: 0, util: 0, queue: 0, dropped: 0, ok: n.dead ? 0 : 1, instances: n.instances, p50: 0, p99: 0, warm: 1, scaleClock: 0, downFor: 0, cold: 0, path: n.dead ? 0 : 1, open: {}, lag: {}, pace: 1 };
 }
 
 export function initSim(g: Graph): SimState {
@@ -136,12 +142,27 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     const edge = ns.filter((x) => x.kind === "cdn"), rest = ns.filter((x) => x.kind !== "cdn");
     return { files: edge.length ? edge : rest, dynamic: rest.length ? rest : edge };
   };
-  const consumers = (id: string) => alive(of(id, "worker", "fn", "warehouse"));
-  const drainOf = (w: SimNode) => nodeCapacity(w, w.kind === "fn" ? w.instances : st[w.id].instances);
+  const consumers = (id: string) => alive(of(id, "worker", "fn", "warehouse", "agent"));
+  const loopOf = (a: SimNode) => ({ steps: stepsOf(a), limit: a.maxSteps, check: a.check, memory: of(a.id, "memory").some((m) => !m.dead) });
+  /** How often a call to a part works right now. Several of the same kind cover for each other. */
+  const answers = (ns: SimNode[]) => { const up = alive(ns); return up.length ? up.reduce((a, x) => a + (prev.nodes[x.id]?.path ?? 1), 0) / up.length : 0; };
+  /** A saved task can wait for a part that's down. Otherwise it carries on and fails. */
+  const stalled = (a: SimNode) => (["model,router", "tools", "guard", "human"] as const).some((ks) => { const ds = of(a.id, ...(ks.split(",") as Kind[])); return ds.length > 0 && answers(ds) < 0.05; });
+  const drainOf = (w: SimNode) => {
+    const cap = nodeCapacity(w, w.kind === "fn" ? w.instances : st[w.id].instances);
+    return w.kind === "agent" && w.resume ? (stalled(w) ? 0 : cap * st[w.id].pace) : cap;
+  };
+  for (const a of g.nodes) {
+    if (a.kind !== "agent") continue;
+    // Told to slow down, a patient agent does, and its queue holds the rest.
+    const uses = of(a.id, "model", "router", "tools", "guard", "human");
+    const busiest = Math.max(0, ...[...uses, ...uses.flatMap((x) => (x.kind === "router" ? of(x.id, "model") : []))].filter((x) => !x.dead).map((x) => prev.nodes[x.id]?.util ?? 0));
+    st[a.id].pace = clamp(busiest > 0.96 ? (st[a.id].pace * 0.94) / busiest : st[a.id].pace * 1.01, 0.001, 1);
+  }
   const behind = (cs: SimNode[]) => cs.length > 0 && cs[0].mode === "behind";
   /** Failing, or so slow that callers would have given up. */
   const sick = (id: string) => (prev.nodes[id]?.path ?? 1) < 0.6 || (prev.nodes[id]?.p50 ?? 0) > rules.breakerSlow;
-  const OPTIONAL: Kind[] = ["search", "model", "vector", "external", "service", "fn", "lb", "gateway"];
+  const OPTIONAL: Kind[] = ["search", "model", "vector", "agent", "external", "service", "fn", "lb", "gateway"];
   for (const n of g.nodes) {
     if (n.dead) st[n.id].downFor += dt; else st[n.id].downFor = 0;
     if (!n.breaker || !COMPUTE.includes(n.kind)) { st[n.id].open = {}; continue; }
@@ -162,6 +183,14 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
   };
   let throttled = 0;
   const admitted: Record<string, number> = {};
+
+  /** Extra model work, in ordinary calls, caused by long prompts. */
+  const heavy: Record<string, number> = {};
+  /** Models a router can use, and the share of its steps that goes to the small ones. */
+  const tiers = (id: string) => {
+    const up = alive(of(id, "model")), small = up.filter((m) => m.tier === "small"), large = up.filter((m) => m.tier !== "small");
+    return { small, large, share: !small.length ? 0 : !large.length ? 1 : byId.get(id)!.easy ?? EASY };
+  };
 
   for (const id of order) {
     const n = byId.get(id)!;
@@ -184,12 +213,13 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
       const running = !n.dead && prev.t % (n.every ?? 20) < (n.lasts ?? 5);
       s.in = running ? n.rate ?? 0 : 0;
       s.ok = n.dead ? 0 : 1;
-      spread(id, alive(of(id, "queue", "stream", "worker", "service", "fn")), "w", s.in);
+      spread(id, alive(of(id, "queue", "stream", "worker", "service", "fn", "agent")), "w", s.in);
       continue;
     }
 
     let arriving = f.s + f.r + f.w + f.x;
     s.in = arriving;
+    s.agent = undefined;
     if (n.dead) {
       Object.assign(s, { util: 0, queue: 0, dropped: arriving, ok: 0, warm: 0, p50: 0, p99: 0, cold: 0, lag: {} });
       continue;
@@ -205,7 +235,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
 
     // Autoscaling moves toward 60% utilisation, up quickly and down slowly.
     if (n.autoscale) {
-      const want = clamp(Math.ceil(arriving / (capOf(n) * rules.scaleTarget)), n.instances, KINDS[n.kind].max);
+      const want = clamp(Math.ceil(arriving / (eachOf(n) * rules.scaleTarget)), n.instances, KINDS[n.kind].max);
       if (want === s.instances) s.scaleClock = 0;
       else {
         s.scaleClock += dt;
@@ -217,7 +247,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     }
 
     if (n.kind === "fn") {
-      const want = clamp(Math.ceil(arriving / (capOf(n) * 0.9)), 1, n.instances);
+      const want = clamp(Math.ceil(arriving / (eachOf(n) * 0.9)), 1, n.instances);
       const had = prev.nodes[id]?.in ? prev.nodes[id].instances : 0;
       s.cold = want > had * 1.1 ? 1 : Math.max(0, s.cold - dt / 2);
       s.instances = want;
@@ -265,12 +295,13 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     const writeCost = WRITE_COST * (n.kind === "replica" ? s.instances : 1);
     const weight = arriving <= 0 ? 1
       : isStore ? (f.s + f.r + f.x + f.w * writeCost) / arriving
+      : n.kind === "model" ? 1 + (heavy[id] ?? 0) / arriving
       : n.kind === "nosql" ? ((f.s + f.r + f.x) * (n.quorum ? 2 : 1) + f.w * 3) / arriving
       : 1;
     const work = arriving * weight;
     const total = work + s.queue / dt;
     const done = Math.min(total, cap);
-    const maxQueue = cap * (n.wait ?? MAX_WAIT);
+    const maxQueue = cap * waitOf(n);
     const backlog = (total - done) * dt;
     const lost = Math.max(0, backlog - maxQueue) / dt;
     s.queue = Math.min(backlog, maxQueue);
@@ -281,7 +312,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     // Sakasegawa's approximation for waiting time in an M/M/c queue.
     const slots = Math.max(1, (cap * base) / 1000);
     const rho = Math.min(s.util, 0.99);
-    const patience = (n.wait ?? MAX_WAIT) * 1000;
+    const patience = waitOf(n) * 1000;
     const wait = Math.min(patience, (base * Math.pow(rho, Math.sqrt(2 * (slots + 1)))) / (slots * (1 - rho)));
     const stuck = (s.queue / cap) * 1000;
     s.p50 = base + wait * 0.7 + stuck;
@@ -333,7 +364,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
       else { if (mode === "through") spread(id, alive(caches), "w", o.w); spread(id, stores, "w", o.w); }
       for (const l of logs) send(id, l.id, "w", o.w);
       for (const d of of(id, "coord", "warehouse", "push")) send(id, d.id, "w", o.w);
-      for (const d of of(id, "external")) send(id, d.id, "w", o.w * shareOf(d) * gate(id, d));
+      for (const d of of(id, "external", "agent")) send(id, d.id, "w", o.w * shareOf(d) * gate(id, d));
       for (const dep of of(id, "service", "fn", "lb", "gateway")) {
         send(id, dep.id, "r", o.r * gate(id, dep));
         send(id, dep.id, "w", o.w * gate(id, dep));
@@ -345,6 +376,32 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
       for (const d of of(id, "cache", "blob", "search", "warehouse", "push", "stream", "vector")) send(id, d.id, "w", made);
       for (const d of of(id, "external", "model")) send(id, d.id, "w", made * shareOf(d));
       for (const d of of(id, "coord")) send(id, d.id, "w", o.w);
+    } else if (n.kind === "agent") {
+      const tasks = o.r + o.w, work = workOf(loopOf(n));
+      const again = (ok: number) => (n.resume ? 1 + (1 - ok) + (1 - ok) ** 2 : 1);
+      const brains = alive(of(id, "model", "router"));
+      const calls = tasks * work.calls * again(brains.length ? answers(brains) : 1);
+      spread(id, brains, "r", calls);
+      for (const b of brains) heavy[b.id] = (heavy[b.id] ?? 0) + (calls / brains.length) * (work.heavy - 1);
+      const kit = of(id, "tools");
+      spread(id, kit, "r", tasks * work.tools * (kit.length ? again(answers(kit)) : 1));
+      spread(id, alive(of(id, "guard")), "r", tasks * (1 + work.tools));
+      spread(id, alive(of(id, "memory")), "r", tasks * work.calls);
+      spread(id, alive(of(id, "vector")), "r", tasks);
+      for (const p of of(id, "human")) send(id, p.id, "r", (tasks * shareOf(p)) / of(id, "human").length);
+      const parts = tasks * (n.fanout ?? 1);
+      spread(id, alive(of(id, "agent")), "w", parts);
+      spread(id, of(id, "queue"), "w", parts);
+      spread(id, writeStores(id), "w", tasks);
+      for (const d of of(id, "stream", "cache", "blob", "push")) send(id, d.id, "w", tasks);
+    } else if (n.kind === "router") {
+      const { small, large, share } = tiers(id);
+      for (const [group, part] of [[small, share], [large, 1 - share]] as const) {
+        spread(id, group, "r", all * part);
+        for (const m of group) heavy[m.id] = (heavy[m.id] ?? 0) + ((heavy[id] ?? 0) * pass * part) / group.length;
+      }
+    } else if (n.kind === "tools") {
+      spread(id, of(id, "db", "nosql", "replica", "search", "blob", "warehouse", "external", "service", "fn"), "r", all);
     } else if (n.kind === "db" || n.kind === "nosql") {
       for (const rep of alive(of(id, "replica"))) send(id, rep.id, "w", o.w);
       for (const l of of(id, "stream")) send(id, l.id, "w", o.w);
@@ -386,6 +443,50 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     };
   };
   const chain = (ps: Path[]) => ps.reduce(join, FREE);
+
+  /** Agents that this one hands work to, directly or through a queue. */
+  const helpers = (id: string) => [...of(id, "agent"), ...of(id, "queue", "stream").flatMap((q) => of(q.id, "agent"))];
+  /** Follows a task round the loop: how long it takes, whether it finishes, and whether it's right. */
+  const runAgent = (n: SimNode): Path => {
+    const id = n.id, s = st[id], loop = loopOf(n), work = workOf(loop);
+    const tried = (ok: number) => (n.resume ? 1 - (1 - ok) ** TRIES : ok);
+    const brains = alive(of(id, "model", "router")), kit = of(id, "tools"), checks = of(id, "guard"), people = of(id, "human");
+    const mind = average(id, brains, "r");
+    const tool = kit.length ? average(id, kit, "r") : FREE;
+    const guard = checks.length ? average(id, alive(checks), "r") : FREE;
+    const person = people.length ? average(id, people, "r") : FREE;
+    const notes = average(id, alive(of(id, "memory")), "r"), docs = average(id, alive(of(id, "vector")), "r");
+    const reviewed = people.length ? shareOf(people[0]) : 0;
+    let small = 0;
+    for (const b of brains) small += (b.kind === "router" ? tiers(b.id).share : b.tier === "small" ? 1 : 0) / brains.length;
+    const q = qualityOf({
+      ...loop, small, routed: brains.some((b) => b.kind === "router"), grounded: kit.length > 0 || alive(of(id, "vector")).length > 0, toolOk: tried(tool.ok),
+      acts: kit.some((k) => !k.readonly), guard: alive(checks).length > 0, human: reviewed * person.ok,
+    });
+    const wait = (p: Path) => (p.ok > 0 ? p.p50 : 0);
+    const seconds = (work.calls * (wait(mind) + wait(notes)) + work.tools * wait(tool) + (checks.length ? (1 + work.tools) * wait(guard) : 0) + wait(docs) + reviewed * wait(person)) / 1000;
+    const kept = s.ok * tried(mind.ok) ** work.calls * tried(guard.ok) ** (1 + work.tools) * (1 - reviewed + reviewed * person.ok);
+    const me: AgentState = { tasks: s.in, correct: kept * q.correct, lost: 1 - kept, harm: kept * q.harm, step: q.step, seconds, calls: work.calls, tokens: work.tokens };
+    const team = helpers(id).map((h) => st[h.id].agent).filter((a) => a !== undefined);
+    if (team.length) {
+      // Every part has to come back right. They run side by side, so the slowest sets the pace.
+      const parts = n.fanout ?? 1, mean = (f: (a: AgentState) => number) => team.reduce((t, a) => t + f(a), 0) / team.length;
+      me.correct *= mean((a) => a.correct) ** parts;
+      me.lost = 1 - (1 - me.lost) * mean((a) => 1 - a.lost) ** parts;
+      me.harm = 1 - (1 - me.harm) * mean((a) => 1 - a.harm) ** parts;
+      me.seconds += Math.max(...team.map((a) => a.seconds));
+      me.calls += parts * mean((a) => a.calls);
+      me.tokens += parts * mean((a) => a.tokens);
+    }
+    // Time spent in the queue before anyone starts on it.
+    const inbox = g.edges.filter((e) => e.to === id && (byId.get(e.from)!.kind === "queue" || byId.get(e.from)!.kind === "stream"));
+    me.seconds += Math.max(0, ...inbox.map((e) => (byId.get(e.from)!.kind === "queue" ? st[e.from].queue : st[e.from].lag[id] ?? 0) / Math.max(s.in, 0.01)));
+    s.agent = me;
+    // The unluckiest tasks take about three times the steps, unless a limit stops them.
+    const longest = Math.min(3, Math.max(1, (n.maxSteps ?? Infinity) / loop.steps));
+    const direct = of(id, "agent").length ? average(id, alive(of(id, "agent")), "w") : FREE;
+    return { ok: kept * direct.ok ** (n.fanout ?? 1), p50: s.p50 + seconds * 1000 + direct.p50, p99: s.p99 + seconds * 1000 * longest + (reviewed > 0.01 ? person.p99 : 0) + direct.p99, deg: 0 };
+  };
 
   for (const id of [...order].reverse()) {
     const n = byId.get(id)!;
@@ -452,7 +553,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
         ...of(id, "coord").map((d) => reach(id, d, "w")),
         // Publishing an event is part of the request only when nothing else stores it.
         ...(queues.length || primaries.length ? [] : of(id, "stream").map((d) => reach(id, d, "w"))),
-        ...of(id, "external").map((d) => partly(id, d, "w", shareOf(d))),
+        ...of(id, "external", "agent").map((d) => partly(id, d, "w", shareOf(d))),
       ]);
       const blobs = of(id, "blob");
       paths[id] = {
@@ -460,6 +561,18 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
         r: via(s, chain([check, read, smart, deps("r")])),
         w: via(s, chain([check, saved, extra, deps("w")])),
       };
+    } else if (n.kind === "agent") {
+      const p = runAgent(n);
+      paths[id] = { s: p, r: p, w: p };
+    } else if (n.kind === "router") {
+      const { small, large, share } = tiers(id);
+      const a = average(id, small, "r"), b = average(id, large, "r");
+      const p = via(s, { ok: share * a.ok + (1 - share) * b.ok, p50: share * a.p50 + (1 - share) * b.p50, p99: Math.max(a.p99, b.p99), deg: 0 });
+      paths[id] = { s: p, r: p, w: p };
+    } else if (n.kind === "tools") {
+      const behindIt = of(id, "db", "nosql", "replica", "search", "blob", "warehouse", "external", "service", "fn");
+      const p = via(s, behindIt.length ? average(id, behindIt, "r") : FREE);
+      paths[id] = { s: p, r: p, w: p };
     } else {
       const own = via(s, FREE);
       let write = own;
@@ -493,6 +606,19 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
   }
 
   const cost = g.nodes.reduce((a, n) => a + nodeCost(n, st[n.id]), 0);
+  /** The agents that receive tasks first speak for the ones they hand work to. */
+  function summary(): AgentMetrics | undefined {
+    const inner = new Set(g.nodes.filter((n) => n.kind === "agent").flatMap((n) => helpers(n.id).map((h) => h.id)));
+    const front = g.nodes.filter((n) => n.kind === "agent" && !n.dead && !inner.has(n.id) && st[n.id].agent && st[n.id].in > 0.001).map((n) => st[n.id].agent!);
+    const tasks = front.reduce((a, x) => a + x.tasks, 0);
+    if (!tasks) return undefined;
+    const mean = (k: keyof AgentState) => front.reduce((a, x) => a + x[k] * x.tasks, 0) / tasks;
+    const brains = g.nodes.filter((n) => ["model", "vector"].includes(n.kind) && g.edges.some((e) => e.to === n.id && AGENTIC.includes(byId.get(e.from)!.kind)));
+    const bill = [...g.nodes.filter((n) => AGENTIC.includes(n.kind)), ...brains].reduce((a, n) => a + nodeCost(n, st[n.id]), 0);
+    const correct = mean("correct");
+    return { tasks, correct, lost: mean("lost"), harm: mean("harm"), step: mean("step"), seconds: mean("seconds"), calls: mean("calls"), tokens: mean("tokens"), each: bill / Math.max(tasks * correct * 2_628_000, 1) };
+  }
+  const work = summary();
   const metrics: Metrics = {
     offered,
     goodput: Math.max(0, offered - throttled) * ok,
@@ -502,6 +628,7 @@ export function step(g: Graph, traffic: Traffic, prev: SimState, dt = 0.1): SimS
     p50,
     p99,
     cost,
+    ...(work && { agents: work }),
   };
   return { t: prev.t + dt, nodes: st, flow, metrics };
 }

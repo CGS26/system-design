@@ -186,7 +186,7 @@ describe("newer components", () => {
   it("every number stays finite whatever is broken", () => {
     for (const p of Object.values(PRESETS)) for (const v of p.graph.nodes) {
       const s = settle(set(kill(p.graph, v.id), p.graph.nodes[1].id, { slow: 20 }), { ...p.traffic, attack: 5000 } as Traffic, 3);
-      for (const x of Object.values(s.metrics)) expect(Number.isFinite(x)).toBe(true);
+      for (const x of Object.values({ ...s.metrics, agents: 0, ...s.metrics.agents })) expect(Number.isFinite(x)).toBe(true);
       expect(s.metrics.errorRate).toBeGreaterThanOrEqual(0);
     }
   });

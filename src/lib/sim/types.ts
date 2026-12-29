@@ -2,7 +2,8 @@ export type Kind =
   | "client" | "cdn" | "lb" | "gateway" | "service" | "cache"
   | "db" | "replica" | "queue" | "worker" | "blob" | "search"
   | "dns" | "waf" | "socket" | "fn" | "auth" | "nosql" | "stream" | "scheduler"
-  | "model" | "vector" | "warehouse" | "push" | "external" | "coord" | "monitor";
+  | "model" | "vector" | "warehouse" | "push" | "external" | "coord" | "monitor"
+  | "agent" | "tools" | "memory" | "guard" | "human" | "router";
 
 export type CacheMode = "aside" | "through" | "behind";
 
@@ -40,7 +41,7 @@ export interface SimNode {
   quorum?: boolean;
   /** Share of calls that use this dependency, 0..1. */
   share?: number;
-  /** Worker only: messages written for each one read. */
+  /** Worker: messages written for each one read. Agent: parts it splits a task into for the agents after it. */
   fanout?: number;
   /** Scheduler only: jobs per second while a batch runs. */
   rate?: number;
@@ -59,6 +60,18 @@ export interface SimNode {
   /** Scheduler only: seconds between batches, and how long each lasts. */
   every?: number;
   lasts?: number;
+  /** Agent only: steps a typical task needs, and how many it may take before it must stop. */
+  steps?: number;
+  maxSteps?: number;
+  /** Agent only: reviews its own work, and saves progress so a failed call is tried again from there. */
+  check?: boolean;
+  resume?: boolean;
+  /** Tool server only: can look things up but change nothing. */
+  readonly?: boolean;
+  /** Model only: a smaller one, quicker and cheaper but worse at hard steps. */
+  tier?: "small";
+  /** Router only: share of steps sent to small models. */
+  easy?: number;
 }
 
 export interface SimEdge { from: string; to: string }
@@ -126,6 +139,29 @@ export interface NodeState {
   open: Record<string, number>;
   /** Messages each consumer of a stream has still to read. */
   lag: Record<string, number>;
+  /** Agent only: how fast it takes on work, 0..1, slowing down when what it needs is full. */
+  pace: number;
+  agent?: AgentState;
+}
+
+/** How an agent's tasks turn out, including those of the agents it hands work to. */
+export interface AgentState {
+  /** Tasks a second. */
+  tasks: number;
+  /** Of the tasks accepted, the share answered correctly, dropped because something failed, and ended in a harmful action. */
+  correct: number;
+  lost: number;
+  harm: number;
+  /** Chance that a single step is right. */
+  step: number;
+  /** Typical seconds for a task, and model calls and tokens it uses. */
+  seconds: number;
+  calls: number;
+  tokens: number;
+}
+export interface AgentMetrics extends AgentState {
+  /** Dollars a month for the parts that serve agents, for each correct task. */
+  each: number;
 }
 
 export interface Metrics {
@@ -138,6 +174,8 @@ export interface Metrics {
   p50: number;
   p99: number;
   cost: number;
+  /** Only when agents have work. None of this shows up in the error rate. */
+  agents?: AgentMetrics;
 }
 
 export interface SimState {

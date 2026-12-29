@@ -7,12 +7,13 @@ import { PATHS } from "@/lib/paths";
 import { LABS } from "@/lib/labs";
 import { CHALLENGES } from "@/lib/sim/challenges";
 /** Whole systems worth showing on the front page. */
-const HARD = ["friday-night", "bank-region", "support-agents"];
+const HARD = ["friday-night", "bank-region", "agent-refunds", "agent-company"];
 
 const WAYS = [
   { who: "I’m new to this", what: "Four weeks from what happens when a page loads to your first complete design. New words are explained as they come up.", go: "See the beginner’s path", href: "/paths/new" },
   { who: "I have an interview", what: "A plan for two weeks or two days, with timed interviews that score your design out of 100.", go: "Plan for my interview", href: "/paths/interview" },
   { who: "I build things already", what: "Skip the basics. Learn why systems fail, then fix broken ones with a budget and a pass mark.", go: "Go deeper", href: "/paths/senior" },
+  { who: "I’m building an AI agent", what: "Make it right on long tasks, safe around strangers’ text, and worth what it costs. Practise on agents that aren’t.", go: "Learn to design agents", href: "/paths/agents" },
 ];
 
 export default function Home() {
@@ -30,7 +31,7 @@ export default function Home() {
 
       <section className="wrap py-16 sm:py-24">
         <h2 className="text-[clamp(28px,3.6vw,44px)]">Where are you starting from?</h2>
-        <div className="mt-8 grid md:grid-cols-3">
+        <div className="mt-8 grid md:grid-cols-2 xl:grid-cols-4">
           {WAYS.map((w) => (
             <Link key={w.href} href={w.href} className="group flex flex-col border-t-2 border-ink py-6 md:pr-10">
               <h3 className="text-2xl">{w.who}</h3>
@@ -64,7 +65,7 @@ export default function Home() {
             <p className="mt-4 max-w-[42ch] text-lg opacity-80">Each one has a real problem, a limited budget and a pass mark. Rebuild it on the canvas, then run the test. It’s graded by simulation, so any design that works is right.</p>
           </div>
           <ol>
-            {CHALLENGES.filter((c, i) => (c.real ? HARD.includes(c.id) : i % 3 === 0)).map((c) => (
+            {CHALLENGES.filter((c, i) => (c.real || c.agents ? HARD.includes(c.id) : i % 3 === 0)).map((c) => (
               <li key={c.id}>
                 <Link href={`/playground?challenge=${c.id}`} className="flex min-h-14 items-center justify-between gap-4 border-b border-current/20 py-2 hover:border-current">
                   <span className="text-xl font-medium">{c.title}</span><span className="shrink-0 text-[15px] opacity-70">{c.level}</span>

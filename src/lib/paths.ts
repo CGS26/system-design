@@ -57,5 +57,15 @@ export const PATHS: Path[] = [
       { when: "Days 11 to 14", goal: "Data you can trust, and people’s privacy", steps: [...L("ml-systems", "ranking-and-ads", "data-governance", "data-protection", "observability")] },
     ],
   },
+  {
+    slug: "agents", title: "I’m building an AI agent", who: "You have a model that calls tools. Now people will depend on what it does.",
+    result: "You can design agents that finish the job, stay within budget, and can’t do much harm when they’re fooled.", time: "Two weeks",
+    stages: [
+      { when: "Days 1 to 3", goal: "The loop, and giving it powers", steps: [...L("agents", "agent-tools"), "/playground?preset=agent-loop", ...ch("agent-demo")] },
+      { when: "Days 4 to 7", goal: "Right answers on long tasks", steps: [...lab("agent-accuracy", "agent-context"), ...L("agent-reliability", "agent-context", "idempotency"), ...ch("agent-outage", "agent-tokens")] },
+      { when: "Days 8 to 11", goal: "Teams of agents, and keeping them safe", steps: [...L("agent-orchestration", "queues", "agent-safety"), ...ch("agent-spinner", "agent-refunds"), ...cs("research-agent", "coding-agent")] },
+      { when: "Days 12 to 14", goal: "Running it, and proving you can", steps: [...L("agent-operations", "observability"), ...cs("support-agent"), ...ch("agent-company"), ...iv("support-agent")] },
+    ],
+  },
 ];
 export const getPath = (slug: string) => PATHS.find((p) => p.slug === slug);

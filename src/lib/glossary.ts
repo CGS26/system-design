@@ -1,5 +1,19 @@
 /** One line per term: name | meaning | lesson that explains it. */
 const RAW = `
+Agent|A model in a loop. It picks a step, your code carries it out, and the result goes back to the model until the task is done.|agents
+Agentic workflow|Steps fixed in code, with a model called inside some of them. Easier to test than a free agent.|agent-orchestration
+Tool server|One door between agents and real systems, which checks permissions and logs every call.|agent-tools
+A2A|Agent2Agent, an open protocol for one agent to hand work to another, even at a different company.|agent-tools
+Sandbox|A throwaway machine with no secrets, where code written by a model can run safely.|agent-tools
+Context rot|Answers getting worse as a prompt fills with things that no longer matter.|agent-context
+Context compaction|Replacing old parts of a long conversation with a summary, to make room.|agent-context
+Durable execution|Saving progress after every step, so a crash continues the task and doesn't restart it.|agent-reliability
+Step limit|The most steps an agent may take before it must stop and say so.|agent-reliability
+Orchestrator|A lead agent that splits a task, gives the parts to helpers, and joins the results.|agent-orchestration
+Guardrail|A check on what goes into and out of a model, separate from the model itself.|agent-safety
+Human in the loop|A person approves certain steps before they happen.|agent-safety
+Indirect prompt injection|Orders hidden in something an agent fetches, such as a web page or an email.|agent-safety
+Shadow run|A new version works on real tasks with its actions switched off, so you can compare.|agent-operations
 Universal scalability law|Adding machines helps less and less, and past some point the talking between them makes things slower.|scaling
 Thundering herd|Many waiting clients wake at the same moment and all rush for the same thing.|distributed-caching
 Request coalescing|Letting one request do the work while identical ones wait for its answer. Also called singleflight.|distributed-caching

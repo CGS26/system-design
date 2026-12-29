@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { breakEach, ceiling, costs, type Ceiling, type Loss } from "@/lib/sim/analyse";
-import { compact, ms, pct, usd } from "@/lib/format";
+import { cents, compact, ms, pct, span, usd } from "@/lib/format";
 import type { Graph, Metrics, SimState, Traffic } from "@/lib/sim/types";
 
 interface Props {
@@ -42,7 +42,7 @@ export function Stress({ graph, traffic, sim, pinned, onPin, onSelect }: Props) 
                   <li key={l.id}>
                     <button className="flex min-h-9 w-full items-center justify-between gap-3 border-b border-line text-left text-[15px] hover:bg-raised" onClick={() => onSelect(l.id)}>
                       <span className="truncate">{l.name}</span>
-                      <span className={`num shrink-0 ${l.error > 0.01 ? "font-medium text-fail" : "text-mute"}`}>{l.error > 0.01 ? `${pct(l.error)} errors` : l.degraded > 0.01 ? `${pct(l.degraded)} reduced` : "Survives"}</span>
+                      <span className={`num shrink-0 ${l.error > 0.01 ? "font-medium text-fail" : l.agents ? "font-medium text-load-ink" : "text-mute"}`}>{l.error > 0.01 ? `${pct(l.error)} errors` : l.agents ? l.agents : l.degraded > 0.01 ? `${pct(l.degraded)} reduced` : "Survives"}</span>
                     </button>
                   </li>
                 ))}
@@ -59,7 +59,8 @@ export function Stress({ graph, traffic, sim, pinned, onPin, onSelect }: Props) 
             <table className="num mt-2 w-full text-[15px]">
               <thead><tr className="text-left text-sm text-mute"><th className="py-1 font-normal"><span className="sr-only">Measure</span></th><th className="py-1 text-right font-normal">Before</th><th className="py-1 text-right font-normal">Now</th></tr></thead>
               <tbody>
-                {([["Served", `${compact(pinned.goodput)}/s`, `${compact(m.goodput)}/s`], ["Errors", pct(pinned.errorRate), pct(m.errorRate)], ["Slowest 1%", ms(pinned.p99), ms(m.p99)], ["Cost", usd(pinned.cost), usd(m.cost)]] as const).map(([k, a, b]) => (
+                {([["Served", `${compact(pinned.goodput)}/s`, `${compact(m.goodput)}/s`], ["Errors", pct(pinned.errorRate), pct(m.errorRate)], ["Slowest 1%", ms(pinned.p99), ms(m.p99)], ["Cost", usd(pinned.cost), usd(m.cost)],
+                  ...(pinned.agents && m.agents ? [["Tasks correct", pct(pinned.agents.correct), pct(m.agents.correct)], ["Tasks harmful", pct(pinned.agents.harm), pct(m.agents.harm)], ["Time for a task", span(pinned.agents.seconds), span(m.agents.seconds)], ["1,000 right answers", cents(pinned.agents.each * 1000), cents(m.agents.each * 1000)]] as const : [])] as const).map(([k, a, b]) => (
                   <tr key={k} className="border-t border-line"><th scope="row" className="py-1.5 text-left font-normal">{k}</th><td className="text-right text-mute">{a}</td><td className="text-right font-medium">{b}</td></tr>
                 ))}
               </tbody>

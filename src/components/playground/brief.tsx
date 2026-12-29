@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Clock } from "../interview/clock";
 import type { Session } from "../interview/session";
-import { CHALLENGES, type Challenge, type Verdict } from "@/lib/sim/challenges";
-import { pct, usd } from "@/lib/format";
+import { CHALLENGES, groupOf, type Challenge, type Verdict } from "@/lib/sim/challenges";
+import { pct, span, usd } from "@/lib/format";
 import type { Kind } from "@/lib/sim/types";
 
 export function InterviewBrief({ challenge, interview, session, onUse }: { challenge: Challenge; interview: string; session: Session | null; onUse: () => void }) {
@@ -23,11 +23,11 @@ export function InterviewBrief({ challenge, interview, session, onUse }: { chall
 
 export function ChallengeBrief({ challenge, result, stale, onCheck, onSolution }: { challenge: Challenge; result: Verdict | null; stale: boolean; onCheck: () => void; onSolution: () => void }) {
   const [hint, setHint] = useState(false);
-  const set = CHALLENGES.filter((c) => c.real === challenge.real);
+  const set = CHALLENGES.filter((c) => groupOf(c) === groupOf(challenge));
   const at = set.indexOf(challenge), next = CHALLENGES[CHALLENGES.indexOf(challenge) + 1];
   return (
     <div className="space-y-4">
-      <p className="text-sm text-mute">{challenge.real ? "Real system" : "Challenge"} {at + 1} of {set.length}, {challenge.level.toLowerCase()}</p>
+      <p className="text-sm text-mute">{{ core: "Challenge", real: "Real system", agents: "Agent problem" }[groupOf(challenge)]} {at + 1} of {set.length}, {challenge.level.toLowerCase()}</p>
       <h2 className="!mt-1 text-2xl">{challenge.title}</h2>
       <p>{challenge.brief}</p>
       <Goals challenge={challenge} result={result} />
@@ -65,6 +65,9 @@ function Goals({ challenge, result }: { challenge: Challenge; result: Verdict | 
       <li>Errors under {pct(goal.maxError)}</li>
       <li>Slowest 1% under {goal.maxP99} ms</li>
       <li>Up to {usd(goal.maxCost)} a month</li>
+      {goal.agent && <li>At least {pct(goal.agent.correct)} of tasks correct, and under 1% lost</li>}
+      {goal.agent?.harm !== undefined && <li>Harmful actions under {pct(goal.agent.harm)}</li>}
+      {goal.agent?.seconds !== undefined && <li>A task takes under {span(goal.agent.seconds)}</li>}
       {goal.maxThrottled !== undefined && <li>Reject under {pct(goal.maxThrottled)} of requests</li>}
       {goal.regions && <li>Survive losing any region</li>}
       {goal.survive && <li>Survive losing any {goal.survive.map((k) => names[k]).join(" or ")}</li>}

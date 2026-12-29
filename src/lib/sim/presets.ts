@@ -466,6 +466,41 @@ export const PRESETS = {
     },
   },
 
+  "support-agent": {
+    title: "Customer support agent",
+    traffic: mix(100, 0.98, 0),
+    graph: {
+      nodes: [
+        n("client", "customers", 0, R), n("lb", "lb", C, R), n("service", "desk", 2 * C, R), n("db", "tickets", 3 * C, 0), n("queue", "inbox", 3 * C, 2 * R), n("agent", "agent", 4 * C, 2 * R, { steps: 7, maxSteps: 20, check: true, instances: 2 }),
+        n("router", "router", 5 * C, 0), n("model", "small", 6 * C, 0, { tier: "small" }), n("model", "large", 6 * C, R, { instances: 2 }), n("guard", "guardrail", 5 * C, R), n("tools", "tools", 5 * C, 2 * R), n("human", "approval", 5 * C, 3 * R, { instances: 12, share: 0.2 }),
+        n("external", "orders", 6 * C, 2 * R), n("vector", "help-pages", 4 * C, 3 * R),
+      ],
+      edges: edges("customers>lb lb>desk desk>tickets desk>inbox inbox>agent agent>router router>small router>large agent>guardrail agent>tools agent>approval agent>help-pages tools>orders"),
+    },
+  },
+  "coding-agent": {
+    title: "Coding agent",
+    traffic: mix(20, 0.98, 0),
+    graph: {
+      nodes: [
+        n("client", "developers", 0, R), n("service", "app", C, R), n("db", "runs", 2 * C, 0), n("queue", "jobs", 2 * C, 2 * R), n("agent", "agent", 3 * C, 2 * R, { steps: 30, maxSteps: 90, check: true, instances: 2 }),
+        n("model", "model", 4 * C, 0, { instances: 3 }), n("memory", "notes", 4 * C, R), n("guard", "guardrail", 4 * C, 2 * R), n("tools", "sandbox", 4 * C, 3 * R), n("human", "reviewer", 3 * C, 3 * R, { instances: 12, share: 1 }), n("blob", "repo", 5 * C, 3 * R),
+      ],
+      edges: edges("developers>app app>runs app>jobs jobs>agent agent>model agent>notes agent>guardrail agent>sandbox agent>reviewer sandbox>repo"),
+    },
+  },
+  "research-agent": {
+    title: "Deep research agent",
+    traffic: mix(50, 0.99, 0),
+    graph: {
+      nodes: [
+        n("client", "readers", 0, R), n("service", "app", C, R), n("db", "reports", 2 * C, 0), n("queue", "questions", 2 * C, 2 * R), n("agent", "lead", 3 * C, 2 * R, { steps: 4, maxSteps: 12, check: true, fanout: 3 }),
+        n("queue", "parts", 4 * C, 2 * R), n("agent", "researchers", 5 * C, 2 * R, { steps: 5, maxSteps: 18, check: true, instances: 2 }), n("model", "model", 6 * C, 0, { instances: 3 }), n("guard", "guardrail", 6 * C, R), n("tools", "search", 6 * C, 2 * R, { readonly: true }), n("external", "web", 7 * C, 2 * R), n("vector", "documents", 6 * C, 3 * R),
+      ],
+      edges: edges("readers>app app>reports app>questions questions>lead lead>model lead>documents lead>parts parts>researchers researchers>model researchers>guardrail researchers>search researchers>documents search>web"),
+    },
+  },
+
   "online-judge": {
     title: "Coding contest site",
     traffic: mix(3_000, 0.95, 0.4),

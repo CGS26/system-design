@@ -1,17 +1,25 @@
 import { settle } from "./engine";
 import { KINDS, nodeCost } from "./kinds";
-import type { Graph, SimState, Traffic } from "./types";
+import { pct } from "@/lib/format";
+import type { AgentMetrics, Graph, SimState, Traffic } from "./types";
 
 const nameOf = (g: Graph, id: string) => g.nodes.find((n) => n.id === id)?.label || id;
 
-export interface Loss { id: string; name: string; error: number; degraded: number }
+export interface Loss { id: string; name: string; error: number; degraded: number; /** What happens to agents' work, when users wouldn't notice straight away. */ agents?: string }
+function harmTo(before: AgentMetrics, now?: AgentMetrics): string | undefined {
+  if (!now || now.tasks < before.tasks * 0.5) return "Agents wait";
+  if (now.lost > 0.01) return `${pct(now.lost)} tasks lost`;
+  if (now.correct < before.correct - 0.03) return `${pct(now.correct)} correct`;
+  if (now.harm > before.harm + 0.003) return `${pct(now.harm)} harmful`;
+}
 /** Takes each component down in turn, in a healthy copy of the design. Worst first. */
 export function breakEach(g: Graph, t: Traffic): Loss[] {
   const well: Graph = { ...g, nodes: g.nodes.map((n) => ({ ...n, dead: false })) };
+  const base = settle(well, t, 14).metrics.agents;
   return well.nodes.filter((n) => n.kind !== "client").map((v) => {
     const m = settle({ ...well, nodes: well.nodes.map((n) => (n.id === v.id ? { ...n, dead: true } : n)) }, t, 14).metrics;
-    return { id: v.id, name: nameOf(g, v.id), error: m.errorRate, degraded: m.degraded };
-  }).sort((a, b) => b.error - a.error || b.degraded - a.degraded);
+    return { id: v.id, name: nameOf(g, v.id), error: m.errorRate, degraded: m.degraded, agents: base && harmTo(base, m.agents) };
+  }).sort((a, b) => b.error - a.error || Number(Boolean(b.agents)) - Number(Boolean(a.agents)) || b.degraded - a.degraded);
 }
 
 export interface Ceiling { rps: number; first: string | null; firstId: string | null; capped: boolean }
@@ -19,7 +27,9 @@ export interface Ceiling { rps: number; first: string | null; firstId: string | 
 export function ceiling(g: Graph, t: Traffic): Ceiling {
   const MAX = 2_000_000;
   const run = (rps: number) => settle(g, { ...t, rps }, 40, 0.2); // long enough for a slow leak to fill a queue
-  const fine = (s: SimState) => s.metrics.errorRate < 0.01 && s.metrics.throttled < 0.01;
+  const inbox = g.nodes.filter((q) => q.kind === "queue" && g.edges.some((e) => e.from === q.id && g.nodes.some((a) => a.id === e.to && a.kind === "agent")));
+  // Agents don't fail when they're short of a model. Their queue grows instead.
+  const fine = (s: SimState) => s.metrics.errorRate < 0.01 && s.metrics.throttled < 0.01 && (s.metrics.agents?.lost ?? 0) < 0.01 && inbox.every((q) => s.nodes[q.id].queue < Math.max(20, s.nodes[q.id].in * 5));
   let lo = 0, hi = 100;
   while (hi < MAX && fine(run(hi))) { lo = hi; hi *= 3; }
   if (hi >= MAX) return { rps: MAX, first: null, firstId: null, capped: true };

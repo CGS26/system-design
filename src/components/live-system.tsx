@@ -5,7 +5,7 @@ import { Diagram } from "./diagram";
 import { useOnScreen, useSim } from "@/lib/use-sim";
 import { PRESETS, type PresetId } from "@/lib/sim/presets";
 import { compact, fromLog, ms, pct, toLog } from "@/lib/format";
-import type { Graph } from "@/lib/sim/types";
+import type { AgentMetrics, Graph } from "@/lib/sim/types";
 
 /** A preset you can overload and break in place. Used in lessons and case studies. */
 export function LiveSystem({ preset, caption }: { preset: PresetId; caption?: string }) {
@@ -35,7 +35,7 @@ export function LiveSystem({ preset, caption }: { preset: PresetId; caption?: st
           <input id={id} className="scale" type="range" min={0} max={1} step={0.005} value={toLog(rps, lo, hi)}
             aria-valuetext={`${compact(rps)} requests per second`} onChange={(e) => setRps(fromLog(+e.target.value, lo, hi))} />
         </div>
-        <Readout p99={m.p99} errors={m.errorRate} throttled={m.throttled} />
+        <Readout p99={m.p99} errors={m.errorRate} throttled={m.throttled} agents={m.agents} />
       </div>
       <figcaption className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute">
         <span>{caption ?? "Drag the traffic up, or select a component to take it down."}</span>
@@ -46,12 +46,14 @@ export function LiveSystem({ preset, caption }: { preset: PresetId; caption?: st
   );
 }
 
-export function Readout({ p99, errors, throttled = 0 }: { p99: number; errors: number; throttled?: number }) {
+export function Readout({ p99, errors, throttled = 0, agents }: { p99: number; errors: number; throttled?: number; agents?: AgentMetrics }) {
   return (
-    <dl className="num flex gap-6">
+    <dl className="num flex flex-wrap gap-x-6 gap-y-2">
       <div className="min-w-20"><dt className="text-sm text-mute">Slowest 1%</dt><dd className="text-xl font-semibold">{p99 ? ms(p99) : "No reply"}</dd></div>
       <div className="min-w-20"><dt className="text-sm text-mute">Errors</dt><dd className={`text-xl font-semibold ${errors > 0.01 ? "text-fail" : ""}`}>{pct(errors)}</dd></div>
       {throttled > 0.001 && <div className="min-w-20"><dt className="text-sm text-mute">Rejected</dt><dd className="text-xl font-semibold">{pct(throttled)}</dd></div>}
+      {agents && <div className="min-w-20"><dt className="text-sm text-mute">Tasks correct</dt><dd className={`text-xl font-semibold ${agents.correct < 0.8 ? "text-fail" : ""}`}>{pct(agents.correct)}</dd></div>}
+      {agents && <div className="min-w-20"><dt className="text-sm text-mute">Harmful</dt><dd className={`text-xl font-semibold ${agents.harm > 0.01 ? "text-fail" : ""}`}>{pct(agents.harm)}</dd></div>}
     </dl>
   );
 }
